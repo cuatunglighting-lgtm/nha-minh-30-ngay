@@ -1,0 +1,142 @@
+# Nhà mình 30 ngày – Kiểm tra & cam kết hằng ngày cho con
+
+Phiên bản **2.0.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
+
+---
+
+## PHẦN A – TRIỂN KHAI TỪ ĐẦU (làm một lần, khoảng 30 phút)
+
+Cần có: 1 tài khoản Google (của bố, dùng làm chủ dữ liệu), 1 tài khoản GitHub, máy tính có trình duyệt Chrome hoặc Safari.
+
+### Bước 1 – Tạo Google Sheet
+1. Vào **sheets.google.com** bằng tài khoản của bố → **Trang tính trống**.
+2. Đặt tên file, ví dụ `NHA_MINH_30_NGAY`. Không cần tạo sheet hay cột nào, setup sẽ tự làm.
+
+### Bước 2 – Dán code Apps Script
+1. Trong Google Sheet vừa tạo: **Tiện ích mở rộng → Apps Script**.
+2. Ở khung bên trái, file `Mã.gs` (hoặc `Code.gs`) đã có sẵn: xoá hết nội dung, rồi dán toàn bộ nội dung file **`Code.gs`** trong gói Apps Script vào.
+3. Bấm dấu **＋** cạnh “Tệp” → **Tập lệnh** → đặt tên `Data` → dán toàn bộ nội dung file **`Data.gs`**.
+4. Bấm biểu tượng **💾 Lưu**.
+
+### Bước 3 – Chạy setup
+1. Ở thanh trên cùng, chọn hàm **`setup`** → bấm **▶ Chạy**.
+2. Lần đầu, Google hỏi quyền: **Xem lại quyền** → chọn tài khoản → **Nâng cao** → **Đi tới … (không an toàn)** → **Cho phép**. Đây là script của chính bạn nên bước này an toàn.
+3. Chạy xong, quay lại Google Sheet sẽ thấy hộp thoại **Setup xong**. Ở cuối nhật ký thực thi trong Apps Script cũng có nội dung đó. **Ghi lại 4 mật khẩu tạm**: `bo`, `me`, `contrai`, `congai`.
+4. Setup đã tự tạo:
+   - 11 sheet dữ liệu.
+   - 3 mức kỷ luật và 12 cam kết (6 cho mỗi con).
+   - **Bộ 1** (lớp 11) và **Bộ 2** (lớp 9), mỗi bộ 30 ngày × 5 câu trắc nghiệm + 1 câu tự luận.
+   - Giao **Bộ 1 cho con trai**, **Bộ 2 cho con gái**, bắt đầu **từ ngày mai**.
+
+### Bước 4 – Deploy Web App
+1. Trong Apps Script: **Triển khai → Tùy chọn triển khai mới**.
+2. Bấm ⚙️ cạnh “Chọn loại” → **Ứng dụng web**.
+3. Mô tả: `v2.0.0`. **Thực thi với tư cách: Tôi**. **Ai có quyền truy cập: Bất kỳ ai**.
+4. Bấm **Triển khai**, rồi **sao chép URL ứng dụng web** (kết thúc bằng `/exec`).
+5. Kiểm tra: dán URL vào trình duyệt, phải thấy dòng `{"ok":true,...,"apiMajor":2}`.
+
+### Bước 5 – Đưa giao diện lên GitHub Pages
+1. Vào **github.com** → **New repository** → tên `nha-minh-30-ngay` → **Public** → **Create repository**.
+2. Giải nén gói **`NHA_MINH_30_NGAY_GITHUB_FRONTEND_UPLOAD.zip`** trên máy tính.
+3. Mở file `assets/js/config.js` bằng Notepad/TextEdit. Thay `https://script.google.com/macros/s/DAN_URL_EXEC_VAO_DAY/exec` bằng URL `/exec` ở bước 4 rồi lưu.
+4. Trên trang repo: **Add file → Upload files** → kéo **toàn bộ nội dung bên trong** thư mục đã giải nén vào (gồm `index.html`, `manifest.webmanifest`, `README.md`, thư mục `assets`) → **Commit changes**.
+5. **Settings → Pages** → Source: **Deploy from a branch** → Branch: **main**, thư mục **/ (root)** → **Save**.
+6. Chờ 1–2 phút, trang hiện link dạng `https://<tên-github>.github.io/nha-minh-30-ngay/`.
+
+### Bước 6 – Cài app lên iPhone (bố, mẹ, hai con)
+1. Mở link GitHub Pages bằng **Safari** → nút **Chia sẻ** → **Thêm vào MH chính** → **Thêm**.
+2. Mở app từ Màn hình chính, đăng nhập bằng tài khoản và mật khẩu tạm.
+3. Vào **Setting → Đổi mật khẩu** (tối thiểu 8 ký tự). Mỗi người tự làm trên máy của mình.
+
+### Bước 7 – Thiết lập lần đầu (bố – admin)
+1. **Quản lý → Tài khoản & phân quyền:** sửa họ tên hiển thị của hai con, thêm tài khoản cho ông bà… nếu cần.
+2. **Quản lý → Bộ câu hỏi:** kiểm tra bộ và ngày bắt đầu của từng con, đổi nếu muốn.
+3. **Quản lý → Cam kết:** chỉnh số phút giải trí, tự học… cho phù hợp.
+4. **Quản lý → Cấu hình chung:** giờ mở/đóng bài, tỉ lệ Đạt, phần thưởng, phiên đăng nhập (mặc định 30 phút).
+5. Mỗi con đăng nhập, **ký cam kết**, và từ ngày bắt đầu làm bài mỗi tối.
+
+> **Kiểm tra trước khi dùng thật (nên làm):** đăng nhập `contrai` trên một máy, `bo` trên máy khác. Con ký cam kết. Bố vào Bộ câu hỏi, đổi ngày bắt đầu của con trai thành **hôm nay**. Con làm thử một bài. Bố kiểm tra bài ở mục Hôm nay. Muốn làm lại từ đầu sau khi thử: xoá các dòng dữ liệu (giữ dòng tiêu đề) trong các sheet `BAI_LAM`, `VI_PHAM`, `KY_CAM_KET`, rồi chọn lại bộ cho con.
+
+---
+
+## PHẦN B – BỘ CÂU HỎI (bộ 1, bộ 2, bộ 3…)
+
+Vào **Quản lý → Bộ câu hỏi**.
+
+| Việc | Cách làm |
+|---|---|
+| **Tạo bộ mới** | **＋ Tạo bộ mới từ Excel** → đặt tên (ví dụ “Bộ 3 – Toán lớp 11”) → **Chọn file**. App báo trước số câu, số ngày và lỗi kèm số dòng. Bấm xác nhận thì bộ mới được tạo. |
+| **File mẫu** | **⬇️ File mẫu**: file Excel có sẵn cột, ví dụ và sheet hướng dẫn. Có thể soạn trên máy tính bằng Excel hoặc Google Sheets. |
+| **Chọn bộ cho con** | Ở thẻ **Con trai** hoặc **Con gái** → **Đổi bộ** → chọn bộ và **ngày bắt đầu**. Mỗi con có bộ và lịch riêng, hai con có thể dùng chung một bộ. Bộ đang chạy tự kết thúc vào ngày trước ngày bắt đầu mới. |
+| **Dừng / Huỷ** | **Dừng** bộ đang dùng. Nếu hôm nay con chưa nộp thì hôm nay không bị tính là bỏ lỡ. **Huỷ** bộ sắp tới. |
+| **Xem / sửa từng ngày** | **Xem / sửa** → chọn ngày → sửa câu hỏi, lựa chọn, đáp án (bấm chữ A/B/C/D). |
+| **Cập nhật cả bộ bằng Excel** | **⬇️ Excel** để tải bộ về → sửa → **Xem / sửa → Cập nhật bộ này từ Excel**. Dòng trùng `ngay` + `stt` sẽ được sửa, dòng mới được thêm (thêm được cả ngày mới). |
+| **Đổi tên** | Đổi tên và mô tả bộ. |
+| **Xoá bộ** | Bộ **đang dùng hoặc sắp dùng thì không xoá được** (phải đổi hoặc dừng trước). Bộ chưa ai làm: xoá hẳn. Bộ đã có con làm: ẩn khỏi danh sách, kết quả cũ vẫn xem lại được. |
+
+**Quy định của file Excel** (sheet `CAU_HOI`):
+
+| Cột | Ý nghĩa |
+|---|---|
+| `ngay` | Ngày 1, 2, 3… liên tục, tối đa 100 ngày |
+| `stt` | Thứ tự câu trong ngày, không trùng trong cùng ngày |
+| `loai` | `tn` trắc nghiệm, `tl` tự luận. Để trống thì có A–D là trắc nghiệm, không có là tự luận |
+| `chuDe` | Chủ đề của ngày, chỉ cần ghi ở 1 dòng |
+| `cauHoi` | Nội dung câu hỏi |
+| `A` `B` `C` `D` | Bốn lựa chọn khác nhau |
+| `dapAn` | A, B, C hoặc D |
+
+- Mỗi ngày có **1–10 câu trắc nghiệm** và **tối đa 1 câu tự luận**. Số câu mỗi ngày có thể khác nhau.
+- **Đạt** khi số câu đúng ≥ **tỉ lệ Đạt** (mặc định 60%; 5 câu thì cần 3 câu).
+- **Ngày đã có con làm bài thì bị khoá 🔒**, không sửa và không bị nhập đè, để điểm cũ luôn đúng.
+
+Kèm theo gói: `Bo 1 goc lop 11.xlsx`, `Bo 2 goc lop 9.xlsx` (bản Excel của hai bộ gốc) và `File mau bo cau hoi.xlsx`.
+
+---
+
+## PHẦN C – PHÂN QUYỀN
+
+- **Con** chỉ thấy bài hôm nay của bộ đang được giao, hành trình và vi phạm của mình. Đáp án chỉ hiện sau khi nộp.
+- **Người lớn** (bố, mẹ, ông bà…): admin bật/tắt từng quyền và chọn **được xem con nào**.
+
+| Quyền | Được làm gì |
+|---|---|
+| Xem kết quả | Xem bài hằng ngày, toàn thời gian (theo từng đợt), xem bộ câu hỏi con đang dùng |
+| Nhận xét & kỷ luật | Viết nhận xét, ghi vi phạm, đánh dấu “Đã thực hiện / Miễn” |
+| Quản lý bộ câu hỏi | Tạo/nhập/sửa/xoá bộ, chọn bộ và ngày bắt đầu cho con (trong phạm vi con được xem) |
+| Sửa cam kết & cấu hình | Sửa cam kết, giờ mở/đóng bài, tỉ lệ Đạt, phần thưởng, phiên đăng nhập |
+| Admin tài khoản | Tạo/sửa/khoá tài khoản, phân quyền, đặt lại mật khẩu |
+
+Mặc định: `bo` có đủ quyền (admin); `me` có đủ quyền trừ admin.
+
+Một số quy tắc:
+- Đổi quyền hoặc khoá tài khoản có hiệu lực ngay.
+- Luôn phải còn ít nhất 1 admin.
+- Mỗi con chỉ có 1 tài khoản đang hoạt động.
+- Sai mật khẩu 5 lần thì bị khoá đăng nhập 15 phút.
+- Phiên đăng nhập 30 phút, tính từ thao tác cuối.
+
+---
+
+## PHẦN D – QUY TẮC TỰ ĐỘNG (đổi được trong Cấu hình chung)
+
+- Mỗi ngày chỉ hiện bài của đúng ngày đó, bắt buộc nộp trong khung **giờ mở – giờ đóng** (mặc định 00:00–23:59). Không xem trước, không làm bù, không nộp lại.
+- Trắc nghiệm dưới tỉ lệ Đạt → **Mức 1**. Bỏ lỡ một ngày → **Mức 2**.
+- Không giữ một cam kết → bị mức kỷ luật đã gắn với cam kết đó. Vi phạm cùng một cam kết từ lần thứ 3 trong 7 ngày → tăng 1 mức.
+- Đạt và không vi phạm **7 ngày liên tiếp** → đủ điều kiện nhận thưởng.
+- Mọi thay đổi đều được ghi vào sheet `NHAT_KY`: ai làm, lúc nào, nội dung cũ và mới.
+
+---
+
+## PHẦN E – CẬP NHẬT PHIÊN BẢN VỀ SAU
+
+1. Apps Script: dán `Code.gs` mới → **Lưu** → chạy **`setup`** (an toàn, chỉ thêm phần còn thiếu, không ghi đè dữ liệu).
+2. **Triển khai → Quản lý triển khai → ✏️ Sửa → Phiên bản: Phiên bản mới → Triển khai**. Làm vậy thì **URL /exec giữ nguyên**, không phải sửa `config.js`.
+3. GitHub: tải lên các file mới. **Giữ nguyên `assets/js/config.js` của bạn**, vì file này có URL thật.
+4. Trên iPhone: **đóng hẳn app rồi mở lại**. Đổi icon thì phải xoá app khỏi Màn hình chính rồi thêm lại.
+
+**Ghi chú kỹ thuật**
+- App không dùng service worker, để tránh chạy nhầm bản cũ.
+- Thư viện đọc/ghi Excel (SheetJS) chỉ được tải khi bấm nhập/xuất.
+- Bài con đang làm được tự lưu trong máy. Khi mất mạng, bài nộp nằm trong hàng đợi và tự gửi lại; nhờ `requestId` nên không bị trùng.
+- Repo GitHub công khai không chứa mật khẩu hay Spreadsheet ID. Spreadsheet ID lưu trong Script Properties.
