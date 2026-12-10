@@ -4,7 +4,45 @@
   const root = document.getElementById('app');
   const KID = { son: 'Con trai', daughter: 'Con gái' };
   const ST = { cho: 'Chờ thực hiện', da_thuc_hien: 'Đã thực hiện', mien: 'Bố mẹ miễn' };
-  const mem = {};
+  const mem = {};   // trạng thái giao diện (con đang chọn, đợt đang xem…)
+
+  /* ---------- Bộ nhớ đệm dữ liệu (hiện ngay dữ liệu cũ, tải mới ở nền) ---------- */
+  const READ = /^(me|ping|child_today|child_history|child_day|parent_overview|parent_summary|parent_day|parent_commitments|parent_commitTables|parent_sets|parent_setDay|parent_setExport|parent_chores|parent_configGet|admin_users)$/;
+  const apiRaw = window.api;
+  const cacheMem = {};
+  const ckey = k => 'nm30_c_' + ((me() || {}).username || '_') + '_' + k;
+  function getCache(k) {
+    if (cacheMem[k]) return cacheMem[k];
+    try { const x = JSON.parse(localStorage.getItem(ckey(k)) || 'null'); if (x) cacheMem[k] = x; return x; } catch (e) { return null; }
+  }
+  function setCache(k, d, js) {
+    const x = { t: Date.now(), d, js: js || JSON.stringify(d) };
+    cacheMem[k] = x;
+    try { localStorage.setItem(ckey(k), JSON.stringify(x)); } catch (e) { }
+  }
+  function dropAll() {
+    Object.keys(cacheMem).forEach(k => delete cacheMem[k]);
+    try { const pre = ckey(''); Object.keys(localStorage).filter(k => k.indexOf(pre) === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+  }
+  /** Mọi lệnh ghi xong thì bỏ dữ liệu đệm để lần mở sau lấy số liệu mới. */
+  const api = async (action, params) => { const r = await apiRaw(action, params); if (!READ.test(action)) dropAll(); return r; };
+  /** Tải dữ liệu cho một màn hình: có bản đệm thì trả về ngay (vẽ tức thì), đồng thời tải mới ở nền;
+   *  nếu dữ liệu mới khác thì vẽ lại màn hình (chỉ khi người dùng vẫn đang ở màn đó). */
+  async function load(k, action, params, t, retry) {
+    let c = getCache(k); const scr = stack[stack.length - 1];
+    const localToday = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    if (c && c.d && c.d.today && c.d.today !== localToday) c = null; // dữ liệu của ngày hôm trước: không hiện
+    if (c && Date.now() - c.t < 4000) return c.d; // vừa tải xong, không tải lại
+    const pr = apiRaw(action, params).then(d => { const js = JSON.stringify(d); const changed = !c || js !== c.js; setCache(k, d, js); return { d, changed }; });
+    if (c) {
+      pr.then(r => { if (r.changed && stack[stack.length - 1] === scr && scr) SCREENS[scr.name](scr.args || {}); }).catch(e => { guard(e); });
+      return c.d;
+    }
+    loading(t);
+    try { const r = await pr; return stack[stack.length - 1] === scr ? r.d : null; }
+    catch (e) { if (!(await guard(e))) errorView(t, e, retry); return null; }
+  }
+  function prefetch(k, action) { if (!getCache(k)) apiRaw(action, {}).then(d => setCache(k, d)).catch(() => { }); }
   let stack = [];
   let retryTimer = null;
 
@@ -72,7 +110,7 @@
     const u = me();
     const isRoot = stack.length <= 1;
     const top = isRoot
-      ? `<div class="brand"><img src="assets/images/branding/logo.png" alt="Logo"><div><b>${esc(C.APP_NAME)}</b><small>${u ? esc(u.hoTen) : 'Rèn luyện mỗi ngày'}</small></div></div>`
+      ? `<div class="brand"><img src="assets/images/branding/logo-96.webp" width="40" height="40" alt="Logo" onerror="this.src='assets/images/branding/logo.png'"><div><b>${esc(C.APP_NAME)}</b><small>${u ? esc(u.hoTen) : 'Rèn luyện mỗi ngày'}</small></div></div>`
       : `<button class="back" data-act="back">‹ Quay lại</button><div class="title">${esc(title)}</div>`;
     const tabs = u ? `<nav class="tabbar">${tabsFor(u).map(t => `<button data-tab="${t[0]}" class="${opt.tab === t[0] ? 'on' : ''}"><i>${t[1]}</i><span>${t[2]}</span></button>`).join('')}</nav>` : '';
     const pending = Outbox.get() ? `<div class="pending">⏳ Đang gửi bài làm… máy sẽ tự gửi lại khi có mạng</div>` : '';
@@ -101,7 +139,8 @@
     go(tabsFor(u)[0][0], {}, { tab: true });
     flushOutbox();
     // làm mới quyền (admin có thể vừa đổi quyền)
-    api('me').then(r => {
+    apiRaw('me').then(r => {
+      if (r.apiMajor && r.apiMajor !== C.EXPECTED_API_MAJOR) toast('Apps Script và giao diện khác phiên bản – hãy cập nhật cả hai.', 'err');
       const old = JSON.stringify(me()); Session.setUser(r.user);
       if (old !== JSON.stringify(me())) { Object.keys(mem).forEach(k => delete mem[k]); go(tabsFor(me())[0][0], {}, { tab: true }); }
     }).catch(() => { });
@@ -116,11 +155,18 @@
     if (tab) return go(tab.dataset.tab, {}, { tab: true });
     if (e.target.closest('[data-act=back]')) return back();
     const eye = e.target.closest('[data-eye]');
-    if (eye) { const i = document.getElementById(eye.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; }
+    if (eye) { e.preventDefault(); toggleEye(eye); }
   });
+  function toggleEye(eye) {
+    const i = document.getElementById(eye.dataset.eye); if (!i) return;
+    const show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    eye.textContent = show ? '🙈' : '👁';
+    eye.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  }
   document.body.addEventListener('click', e => {
     const eye = e.target.closest('.sheet [data-eye]');
-    if (eye) { const i = document.getElementById(eye.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; }
+    if (eye) { e.preventDefault(); toggleEye(eye); }
   });
 
   /* ---------- hàng đợi ---------- */
@@ -133,6 +179,7 @@
     const r = await Outbox.flush();
     if (!r) return;
     if (r.ok) {
+      dropAll();
       try { localStorage.removeItem(it.draftKey); } catch (e) { }
       toast('Đã nộp bài thành công!', 'ok');
       if (stack[0] && stack[0].name === 'c_today') go('c_today', {}, { tab: true });
@@ -152,7 +199,7 @@
   SCREENS.login = function () {
     stack = [];
     root.innerHTML = `<div class="login">
-      <img class="logo" src="assets/images/branding/logo.webp" alt="Logo" onerror="this.src='assets/images/branding/logo.png'">
+      <img class="logo" src="assets/images/branding/logo-264.webp" width="132" height="132" alt="Logo" onerror="this.src='assets/images/branding/logo.png'">
       <h1>${esc(C.APP_NAME)}</h1><p class="muted">Mỗi ngày một bước – cả nhà cùng tiến bộ</p>
       <form id="f" class="card" autocomplete="on">
         <label class="field"><span>Tên đăng nhập</span><input id="u" autocapitalize="none" autocomplete="username" required></label>
@@ -161,7 +208,6 @@
         <p class="muted small" id="msg"></p>
       </form>
       <p class="muted small">Phiên bản ${esc(C.FRONTEND_VERSION)}</p></div>`;
-    root.querySelector('[data-eye]').onclick = () => { const i = document.getElementById('p'); i.type = i.type === 'password' ? 'text' : 'password'; };
     document.getElementById('f').onsubmit = async ev => {
       ev.preventDefault();
       const b = document.getElementById('sb'); b.disabled = true; b.textContent = 'Đang đăng nhập…';
@@ -179,10 +225,8 @@
   /* ===== CON ===== */
   SCREENS.c_today = async function () {
     const t = 'Bài hôm nay';
-    if (!mem.c_today) loading(t);
-    else drawChildToday(mem.c_today);
-    try { mem.c_today = await api('child_today'); drawChildToday(mem.c_today); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.c_today()); }
+    const d = await load('c_today', 'child_today', {}, t, () => SCREENS.c_today());
+    if (d) drawChildToday(d);
   };
 
   function drawChildToday(d) {
@@ -324,19 +368,17 @@
 
   SCREENS.c_history = async function () {
     const t = 'Hành trình';
-    if (mem.c_history) drawSummary(t, mem.c_history, false, 'c_history'); else loading(t);
-    try { mem.c_history = await api('child_history'); drawSummary(t, mem.c_history, false, 'c_history'); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.c_history()); }
+    const d = await load('c_history', 'child_history', {}, t, () => SCREENS.c_history());
+    if (d) drawSummary(t, d, false, 'c_history');
   };
 
   SCREENS.day = async function (a) {
     const t = (a.con ? KID[a.con] + ' – ' : '') + 'Ngày ' + (a.ngay || '') + ' (' + fmtDate(a.ngayDuong) + ')';
-    loading(t);
-    try {
-      const d = a.parent ? await api('parent_day', { con: a.con, ngayDuong: a.ngayDuong }) : await api('child_day', { ngayDuong: a.ngayDuong });
-      render(t, detailHtml(d, !!a.parent), { tab: stack[0].tab });
-      if (a.parent) bindParentDetail(d);
-    } catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.day(a)); }
+    const d = a.parent ? await load('pday_' + a.con + a.ngayDuong, 'parent_day', { con: a.con, ngayDuong: a.ngayDuong }, t, () => SCREENS.day(a))
+      : await load('cday_' + a.ngayDuong, 'child_day', { ngayDuong: a.ngayDuong }, t, () => SCREENS.day(a));
+    if (!d) return;
+    render(t, detailHtml(d, !!a.parent), { tab: stack[0].tab });
+    if (a.parent) bindParentDetail(d);
   };
 
   /* ===== DÙNG CHUNG ===== */
@@ -431,9 +473,8 @@
   /* ===== BỐ MẸ ===== */
   SCREENS.p_today = async function () {
     const t = 'Hôm nay';
-    if (mem.ov) drawParentToday(mem.ov); else loading(t);
-    try { mem.ov = await api('parent_overview'); drawParentToday(mem.ov); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.p_today()); }
+    const d = await load('ov', 'parent_overview', {}, t, () => SCREENS.p_today());
+    if (d) drawParentToday(d);
   };
 
   function drawParentToday(ov) {
@@ -469,13 +510,11 @@
       const seg = keys.length > 1 ? `<div class="seg wide">${keys.map(x => `<button data-kid="${x}" class="${x === k ? 'on' : ''}">${esc(ov.kids[x].hoTen)}</button>`).join('')}</div>` : '';
       const show = s => { drawSummary(t, s, true, 'p_all', seg); root.querySelectorAll('[data-kid]').forEach(b => b.onclick = () => { mem.kid = b.dataset.kid; draw(ov); }); };
       if (want && (!ov.kids[k].dot || ov.kids[k].dot.id !== want)) {
-        loading(t);
-        api('parent_summary', { con: k, phanBoId: want }).then(show).catch(async e => { if (!(await guard(e))) errorView(t, e, () => SCREENS.p_all()); });
+        load('dot_' + want, 'parent_summary', { con: k, phanBoId: want }, t, () => SCREENS.p_all()).then(x => { if (x) show(x); });
       } else show(ov.kids[k]);
     };
-    if (mem.ov) draw(mem.ov); else loading(t);
-    try { mem.ov = await api('parent_overview'); draw(mem.ov); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.p_all()); }
+    const d = await load('ov', 'parent_overview', {}, t, () => SCREENS.p_all());
+    if (d) draw(d);
   };
 
   function bindVpActions(con) {
@@ -490,8 +529,8 @@
 
   async function addViolationSheet(con) {
     let kl = mem.kl;
-    if (!kl) { try { mem.commit = await api('parent_commitments'); kl = mem.kl = mem.commit.kyLuat; } catch (e) { return toast(e.message, 'err'); } }
-    const today = (mem.ov && mem.ov.today) || new Date().toISOString().slice(0, 10);
+    if (!kl) { try { kl = mem.kl = (await api('parent_commitments')).kyLuat; } catch (e) { return toast(e.message, 'err'); } }
+    const today = ((getCache('ov') || {}).d || {}).today || new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     const rid = uuid();
     sheet(`<h3>Ghi vi phạm</h3><form id="fv">
       <label class="field"><span>Con</span><select id="vc">${scope().map(k => `<option value="${k}" ${k === con ? 'selected' : ''}>${KID[k]}</option>`).join('')}</select></label>
@@ -534,11 +573,10 @@
         <ol class="ck">${x.camKet.map(ck => `<li>${esc(ck.noiDung)}${ck.kieu !== 'giu' ? ' – ' + ckTarget(ck) : ''} ${levelChip(ck.muc)}</li>`).join('')}</ol>
         ${x.mocThuong.length ? `<ul class="plain small">${x.mocThuong.map(m => `<li>🎁 <b>${esc(m.nhan)}:</b> ${esc(m.phanThuong)}</li>`).join('')}</ul>` : ''}` : '<p class="muted">Chưa có đợt nào.</p>'}</div>`; }).join('');
       render(t, `${kids}<div class="card"><h3>Các mức kỷ luật</h3><ul class="plain">${c.kyLuat.map(k => `<li>${levelChip(k.muc)} <b>${esc(k.ten)}:</b> ${esc(k.bienPhap)}</li>`).join('')}</ul></div>
-        <p class="muted small">Sửa cam kết và mốc thưởng ở Quản lý → Bảng cam kết & khen thưởng. Tên và biện pháp của từng mức kỷ luật sửa trong Google Sheet (sheet KY_LUAT).</p>`, { tab: 'p_manage' });
+        <p class="muted small">Sửa cam kết và mốc thưởng ở Quản lý → Bảng cam kết & khen thưởng. Tên và biện pháp của từng mức kỷ luật sửa ở Quản lý → Hình thức kỷ luật.</p>`, { tab: 'p_manage' });
     };
-    loading(t);
-    try { mem.commit = await api('parent_commitments'); mem.kl = mem.commit.kyLuat; draw(mem.commit); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.p_commit()); }
+    const d = await load('commit', 'parent_commitments', {}, t, () => SCREENS.p_commit());
+    if (d) { mem.kl = d.kyLuat; draw(d); }
   };
 
   /* ===== QUẢN LÝ ===== */
@@ -546,6 +584,7 @@
     const m = [];
     if (has('xem') || has('sua_cau_hoi')) m.push(['sets', '📚', 'Bộ câu hỏi', has('sua_cau_hoi') ? 'Tạo bộ từ Excel, chọn bộ cho từng con, sửa, xoá bộ' : 'Xem bộ câu hỏi của các con']);
     if (has('xem') || has('sua_cau_hinh')) m.push(['commit_tables', '📝', 'Bảng cam kết & khen thưởng', has('sua_cau_hinh') ? 'Tạo bảng cam kết cho từng đợt, cam kết, mốc khen thưởng' : 'Xem các bảng cam kết và mốc khen thưởng']);
+    if (has('xem') || has('sua_cau_hinh')) m.push(['levels', '⚖️', 'Hình thức kỷ luật', has('sua_cau_hinh') ? 'Sửa tên, biện pháp từng mức; thêm/bớt mức' : 'Xem các mức và biện pháp kỷ luật']);
     if (has('xem') || has('sua_cau_hinh')) m.push(['p_commit', '✍️', 'Tình trạng ký cam kết', 'Con đã ký bảng cam kết của đợt hiện tại chưa']);
     if (has('xem') || has('sua_cau_hinh')) m.push(['chores', '🧹', 'Danh mục việc nhà', 'Các việc nhà để con chọn khi ghi lại mỗi ngày']);
     if (has('sua_cau_hinh')) m.push(['config', '⏱️', 'Cấu hình chung', 'Giờ mở/đóng bài, tỉ lệ Đạt, kỷ luật tự động, phần thưởng, phiên đăng nhập']);
@@ -613,9 +652,8 @@
       const ns = document.getElementById('newset'); if (ns) ns.onclick = () => go('set_import', { mode: 'tao' });
       const tp = document.getElementById('tpl'); if (tp) tp.onclick = () => downloadTemplate(tp);
     };
-    if (mem.sets) draw(mem.sets); else loading(t);
-    try { mem.sets = await api('parent_sets'); draw(mem.sets); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.sets()); }
+    const d = await load('sets', 'parent_sets', {}, t, () => SCREENS.sets());
+    if (d) draw(d);
   };
 
   async function assignSheet(d, con) {
@@ -659,10 +697,8 @@
 
   SCREENS.set_detail = async function (a) {
     const t = 'Bộ câu hỏi';
-    loading(t);
-    let d;
-    try { d = await api('parent_sets'); mem.sets = d; }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.set_detail(a)); return; }
+    const d = await load('sets', 'parent_sets', {}, t, () => SCREENS.set_detail(a));
+    if (!d) return;
     const x = d.sets.find(s => s.id === a.boId);
     if (!x) return render(t, '<div class="empty"><p>Bộ câu hỏi không còn tồn tại.</p></div>', { tab: stack[0].tab });
     const locked = {}; (x.ngayKhoa || []).forEach(n => { locked[n] = 1; });
@@ -677,10 +713,8 @@
 
   SCREENS.set_day = async function (a) {
     const t = 'Ngày ' + a.ngay;
-    loading(t);
-    let d;
-    try { d = await api('parent_setDay', { boId: a.boId, ngay: a.ngay }); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.set_day(a)); return; }
+    const d = await load('sd_' + a.boId + '_' + a.ngay, 'parent_setDay', { boId: a.boId, ngay: a.ngay }, t, () => SCREENS.set_day(a));
+    if (!d) return;
     const canEdit = has('sua_cau_hoi') && !d.khoa;
     const ro = canEdit ? '' : 'disabled';
     const nav = `<div class="row between daynav">${d.ngay > 1 ? `<button class="btn sm ghost" data-nav="-1">‹ Ngày ${d.ngay - 1}</button>` : '<span></span>'}<span class="muted small">${esc(d.tenBo)}</span>${d.ngay < d.soNgay ? `<button class="btn sm ghost" data-nav="1">Ngày ${d.ngay + 1} ›</button>` : '<span></span>'}</div>`;
@@ -724,10 +758,8 @@
 
   SCREENS.commit_tables = async function () {
     const t = 'Bảng cam kết & khen thưởng';
-    loading(t);
-    let d;
-    try { d = mem.ct = await api('parent_commitTables'); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.commit_tables()); return; }
+    const d = await load('ct', 'parent_commitTables', {}, t, () => SCREENS.commit_tables());
+    if (!d) return;
     const cards = d.tables.map(x => `<div class="card set">
         <div class="row between"><b>${esc(x.ten)}</b><span class="chip">${x.camKet.filter(i => i.active).length} cam kết · ${x.mocThuong.filter(m => m.active).length} mốc thưởng</span></div>
         ${x.moTa ? `<p class="small muted">${esc(x.moTa)}</p>` : ''}
@@ -769,10 +801,8 @@
 
   SCREENS.commit_table = async function (a) {
     const t = 'Bảng cam kết';
-    loading(t);
-    let d;
-    try { d = mem.ct = await api('parent_commitTables'); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.commit_table(a)); return; }
+    const d = await load('ct', 'parent_commitTables', {}, t, () => SCREENS.commit_table(a));
+    if (!d) return;
     const x = d.tables.find(y => y.id === a.id);
     if (!x) return render(t, '<div class="empty"><p>Bảng cam kết không còn tồn tại.</p></div>', { tab: stack[0].tab });
     const ed = d.canEdit;
@@ -784,7 +814,8 @@
         ${x.suDung.length ? `<p class="small warn">Đang dùng cho ${esc(x.suDung.map(s => s.tenCon).join(', '))}. Thay đổi áp dụng cho các ngày tiếp theo; bản con đã ký vẫn được lưu nguyên.</p>` : ''}</div>
       <div class="card"><h3>Cam kết</h3>${items || '<p class="muted">Chưa có cam kết nào.</p>'}${ed ? '<button class="btn block" id="addi">＋ Thêm cam kết</button>' : ''}</div>
       <div class="card"><h3>Mốc khen thưởng</h3><p class="small muted">“Ngày tốt” = nộp bài, Đạt, không có vi phạm (vi phạm được miễn thì không tính).</p>${mocs || '<p class="muted">Chưa có mốc nào.</p>'}${ed ? '<button class="btn block" id="addm">＋ Thêm mốc khen thưởng</button>' : ''}</div>
-      <div class="card"><h3>Mức kỷ luật (dùng chung)</h3><ul class="plain">${d.kyLuat.map(k => `<li>${levelChip(k.muc)} <b>${esc(k.ten)}:</b> ${esc(k.bienPhap)}</li>`).join('')}</ul></div>`, { tab: stack[0].tab });
+      <div class="card"><div class="row between"><h3>Mức kỷ luật (dùng chung)</h3>${ed ? '<button class="btn sm ghost" id="edlv">Sửa</button>' : ''}</div><ul class="plain">${d.kyLuat.map(k => `<li>${levelChip(k.muc)} <b>${esc(k.ten)}:</b> ${esc(k.bienPhap)}</li>`).join('')}</ul></div>`, { tab: stack[0].tab });
+    const el = document.getElementById('edlv'); if (el) el.onclick = () => go('levels', {});
     if (!ed) return;
     document.getElementById('ren').onclick = () => tableSheet(d, x, '');
     document.getElementById('addi').onclick = () => itemSheet(d, x, null);
@@ -834,13 +865,42 @@
     });
   }
 
+  /* ----- Hình thức kỷ luật ----- */
+  SCREENS.levels = async function () {
+    const t = 'Hình thức kỷ luật';
+    const d = await load('ct', 'parent_commitTables', {}, t, () => SCREENS.levels());
+    if (!d) return;
+    const ed = has('sua_cau_hinh');
+    let list = d.kyLuat.map(k => ({ ten: k.ten, bienPhap: k.bienPhap }));
+    const draw = () => {
+      render(t, `<p class="small muted">Mức càng cao càng nghiêm. Mỗi cam kết, việc bỏ lỡ bài và điểm thấp được gắn với một mức. Vi phạm đã ghi trước đó giữ nguyên biện pháp lúc ghi.</p>
+        ${list.map((k, i) => `<div class="card lvcard lv${Math.min(i + 1, 3)}"><div class="row between"><span>${levelChip(i + 1)}</span>${ed && i === list.length - 1 && list.length > 1 ? `<button class="btn sm danger" data-rm="${i}">Xoá mức này</button>` : ''}</div>
+          ${ed ? `<label class="field"><span>Tên hình thức</span><input data-lt="${i}" maxlength="60" value="${esc(k.ten)}"></label>
+          <label class="field"><span>Biện pháp cụ thể</span><textarea data-lb="${i}" rows="3" maxlength="500">${esc(k.bienPhap)}</textarea></label>` : `<p><b>${esc(k.ten)}</b></p><p class="small">${esc(k.bienPhap)}</p>`}</div>`).join('')}
+        ${ed ? `${list.length < 6 ? '<button class="btn block" id="addlv">＋ Thêm mức ' + (list.length + 1) + '</button>' : ''}<button class="btn primary block big" id="savelv">Lưu các mức kỷ luật</button>` : ''}`, { tab: stack[0].tab });
+      if (!ed) return;
+      root.querySelectorAll('[data-lt]').forEach(i => i.oninput = () => { list[+i.dataset.lt].ten = i.value; });
+      root.querySelectorAll('[data-lb]').forEach(i => i.oninput = () => { list[+i.dataset.lb].bienPhap = i.value; });
+      const ad = document.getElementById('addlv'); if (ad) ad.onclick = () => { list.push({ ten: '', bienPhap: '' }); draw(); window.scrollTo(0, document.body.scrollHeight); };
+      root.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+        if (!(await confirmSheet('Xoá mức ' + list.length + '?', 'Chỉ xoá được khi không còn cam kết hay cấu hình nào dùng mức này. Bấm Lưu để áp dụng.', 'Xoá'))) return;
+        list.pop(); draw();
+      });
+      document.getElementById('savelv').onclick = async ev => {
+        const b = ev.target; b.disabled = true; b.textContent = 'Đang lưu…';
+        try { const r = await api('parent_levelsSave', { levels: list }); mem.kl = r.kyLuat; toast('Đã lưu ' + r.kyLuat.length + ' mức kỷ luật.', 'ok'); list = r.kyLuat.map(k => ({ ten: k.ten, bienPhap: k.bienPhap })); draw(); }
+        catch (e) { b.disabled = false; b.textContent = 'Lưu các mức kỷ luật'; if (!(await guard(e))) toast(e.message, 'err'); }
+      };
+    };
+    draw();
+  };
+
   /* ----- Danh mục việc nhà ----- */
   SCREENS.chores = async function () {
     const t = 'Danh mục việc nhà';
-    loading(t);
-    let list;
-    try { list = (await api('parent_chores')).list; }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.chores()); return; }
+    const dd = await load('chores', 'parent_chores', {}, t, () => SCREENS.chores());
+    if (!dd) return;
+    const list = dd.list;
     const ed = has('sua_cau_hinh');
     render(t, `<p class="small muted">Các con chọn những việc đã làm mỗi ngày từ danh mục này, và ghi thêm việc khác nếu có.</p>
       <div class="card">${list.map(c => `<div class="ckrow ${c.active ? '' : 'off'}"><div class="row between"><span>🧹 ${esc(c.ten)} ${c.active ? '' : '<span class="chip">Đang tắt</span>'}</span>${ed ? `<button class="btn sm ghost" data-ch="${esc(c.id)}">Sửa</button>` : ''}</div></div>`).join('')}
@@ -861,10 +921,8 @@
 
   SCREENS.config = async function () {
     const t = 'Cấu hình chung';
-    loading(t);
-    let c;
-    try { c = await api('parent_configGet'); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.config()); return; }
+    const c = await load('cfg', 'parent_configGet', {}, t, () => SCREENS.config());
+    if (!c) return;
     const field = it => {
       const id = 'cf_' + it.khoa;
       if (it.kind === 'level') return `<label class="field"><span>${esc(it.label)}</span><select id="${id}">${c.kyLuat.map(k => `<option value="${k.muc}" ${String(k.muc) === it.giaTri ? 'selected' : ''}>Mức ${k.muc} – ${esc(k.ten)}</option>`).join('')}</select></label>`;
@@ -888,10 +946,8 @@
   /* ===== TÀI KHOẢN & PHÂN QUYỀN (ADMIN) ===== */
   SCREENS.accounts = async function () {
     const t = 'Tài khoản & phân quyền';
-    loading(t);
-    let d;
-    try { d = await api('admin_users'); }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.accounts()); return; }
+    const d = await load('acc', 'admin_users', {}, t, () => SCREENS.accounts());
+    if (!d) return;
     const card = x => `<button class="card acc ${x.active ? '' : 'off'}" data-acc="${esc(x.id)}">
       <div class="row between"><b>${esc(x.hoTen)}</b><span class="chip">${x.vaiTro === 'child' ? 'Con' : x.quyen.indexOf('quan_tri') >= 0 ? 'Admin' : 'Người lớn'}</span></div>
       <small class="muted">@${esc(x.username)}${x.active ? '' : ' · ĐÃ KHOÁ'}</small>
@@ -1081,7 +1137,7 @@
     document.getElementById('lo').onclick = async () => {
       if (!(await confirmSheet('Đăng xuất?', 'Bạn sẽ cần nhập lại mật khẩu ở lần sau.', 'Đăng xuất'))) return;
       try { await api('logout'); } catch (e) { }
-      Session.clear(); Object.keys(mem).forEach(k => delete mem[k]); SCREENS.login();
+      dropAll(); Session.clear(); Object.keys(mem).forEach(k => delete mem[k]); SCREENS.login();
     };
   };
 
@@ -1095,7 +1151,10 @@
   /* ---------- khởi động ---------- */
   setTheme(localStorage.getItem('nm30_theme') || 'mac-dinh');
   home();
-  api('ping').then(p => {
-    if (p.apiMajor !== C.EXPECTED_API_MAJOR) toast('Ứng dụng cần cập nhật: đóng hẳn rồi mở lại.', 'err');
-  }).catch(() => { });
+  // Tải trước dữ liệu các màn hay mở khi máy rảnh để bấm vào là hiện ngay
+  setTimeout(() => {
+    const u = me(); if (!u || u.vaiTro !== 'parent') return;
+    if (has('xem') || has('sua_cau_hoi')) prefetch('sets', 'parent_sets');
+    if (has('xem') || has('sua_cau_hinh')) prefetch('ct', 'parent_commitTables');
+  }, 2500);
 })();

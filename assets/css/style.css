@@ -194,3 +194,7 @@ h3.mt { margin-top: 14px; }
 .hbar .bar { margin: 0; }
 .field.grow { flex: 1; }
 details summary { cursor: pointer; color: var(--primary); margin-top: 8px; }
+
+/* v2.2 – Hình thức kỷ luật */
+.lvcard { border-left: 4px solid var(--lv1); }
+.lvcard.lv2 { border-left-color: var(--lv2); } .lvcard.lv3 { border-left-color: var(--lv3); }

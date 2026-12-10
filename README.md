@@ -1,6 +1,6 @@
 # Nhà mình 30 ngày – Kiểm tra & cam kết hằng ngày cho con
 
-Phiên bản **2.1.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
+Phiên bản **2.2.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
 
 ---
 
@@ -28,6 +28,9 @@ Cần có: 1 tài khoản Google (của bố, dùng làm chủ dữ liệu), 1 t
    - 2 **bảng cam kết** (mỗi con 1 bảng, 6 cam kết và 3 mốc khen thưởng).
    - **Bộ 1** (lớp 11) và **Bộ 2** (lớp 9), mỗi bộ 30 ngày × 5 câu trắc nghiệm + 1 câu tự luận.
    - Giao **Bộ 1 + bảng cam kết con trai** cho con trai, **Bộ 2 + bảng cam kết con gái** cho con gái, bắt đầu **từ ngày mai**.
+
+### Bước 3b – (Nên làm) Bật “giữ ấm” cho app mở nhanh
+Trong Apps Script, chọn hàm **`taoTriggerGiuAm`** → **▶ Chạy** (cấp quyền nếu được hỏi). Hàm này tạo một lịch chạy 10 phút/lần để máy chủ luôn sẵn sàng và dữ liệu luôn nằm sẵn trong bộ nhớ đệm. Nhờ vậy, lần mở đầu tiên trong ngày cũng nhanh. Chỉ cần chạy một lần.
 
 ### Bước 4 – Deploy Web App
 1. Trong Apps Script: **Triển khai → Tùy chọn triển khai mới**.
@@ -127,6 +130,12 @@ Kèm theo gói: `Bo 1 goc lop 11.xlsx`, `Bo 2 goc lop 9.xlsx` (bản Excel của
 
 ---
 
+**Hình thức kỷ luật** (Quản lý → Hình thức kỷ luật)
+- Sửa **tên hình thức** và **biện pháp cụ thể** của từng mức. Thêm được tối đa 6 mức. Xoá được mức cao nhất nếu không còn cam kết hay cấu hình nào dùng mức đó.
+- Vi phạm đã ghi trước khi sửa vẫn giữ nguyên biện pháp lúc ghi.
+
+---
+
 ## PHẦN C – PHÂN QUYỀN
 
 - **Con** chỉ thấy bài hôm nay của bộ đang được giao, hành trình và vi phạm của mình. Đáp án chỉ hiện sau khi nộp.
@@ -167,6 +176,12 @@ Một số quy tắc:
 2. **Triển khai → Quản lý triển khai → ✏️ Sửa → Phiên bản: Phiên bản mới → Triển khai**. Làm vậy thì **URL /exec giữ nguyên**, không phải sửa `config.js`.
 3. GitHub: tải lên các file mới. **Giữ nguyên `assets/js/config.js` của bạn**, vì file này có URL thật.
 4. Trên iPhone: **đóng hẳn app rồi mở lại**. Đổi icon thì phải xoá app khỏi Màn hình chính rồi thêm lại.
+
+**Tốc độ (bản 2.2)**
+- Máy chủ giữ bản sao các bảng trong bộ nhớ đệm 10 phút. Hầu hết thao tác không phải đọc lại Google Sheet, nên mỗi màn hình mở nhanh hơn rõ rệt. Ghi dữ liệu qua app thì bộ nhớ đệm tự cập nhật ngay.
+- **Sửa tay trong Google Sheet:** app tự nhận thay đổi ngay (hàm `onEdit`). Nếu chưa thấy, chạy hàm **`lamMoiDuLieu`** trong Apps Script, hoặc chờ tối đa 10 phút.
+- Điện thoại nhớ dữ liệu màn hình đã xem. Mở lại app hay chuyển tab là hiện ngay, số liệu mới được tải ở nền rồi tự cập nhật. Đăng xuất thì dữ liệu nhớ trên máy được xoá.
+- Các màn trong mục Quản lý được tải trước khi máy rảnh.
 
 **Ghi chú kỹ thuật**
 - App không dùng service worker, để tránh chạy nhầm bản cũ.
