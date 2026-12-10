@@ -14,7 +14,9 @@
   const me = () => (Session.get() || {}).user || null;
   const has = q => { const u = me(); return !!(u && u.vaiTro === 'parent' && (u.quyen || []).indexOf(q) >= 0); };
   const scope = () => ((me() || {}).phamVi || []);
-  const PERM_LABEL = { xem: 'Xem kết quả', ky_luat: 'Nhận xét & kỷ luật', sua_cau_hoi: 'Quản lý bộ câu hỏi', sua_cau_hinh: 'Sửa cam kết & cấu hình', quan_tri: 'Admin tài khoản' };
+  const PERM_LABEL = { xem: 'Xem kết quả', ky_luat: 'Nhận xét & kỷ luật', sua_cau_hoi: 'Quản lý bộ câu hỏi', sua_cau_hinh: 'Cam kết, khen thưởng & cấu hình', quan_tri: 'Admin tài khoản' };
+  const ckTarget = c => c.kieu === 'toi_da' ? `<b>tối đa ${esc(c.mucTieu)} ${esc(c.donVi)}</b>` : c.kieu === 'toi_thieu' ? `<b>tối thiểu ${esc(c.mucTieu)} ${esc(c.donVi)}</b>` : '';
+  const RW_ST = { cho_trao: 'Chờ trao', da_trao: 'Đã trao', huy: 'Đã huỷ' };
   const levelChip = m => `<span class="chip lv${esc(m)}">Mức ${esc(m)}</span>`;
 
   function toast(msg, kind) {
@@ -200,18 +202,35 @@
       da_dong: ['🔒', 'Đã quá giờ nộp bài hôm nay (' + d.close + ').']
     }[d.status];
     if (msg) return render('Bài hôm nay', `<div class="empty"><div class="big">${msg[0]}</div><p>${esc(msg[1])}</p></div>`, tab);
-    if (d.status === 'da_nop') return render('Ngày ' + d.ngay + '/' + d.soNgay + ' – đã nộp', `<p class="done-banner">✅ Con đã hoàn thành bài hôm nay. Hẹn con ngày mai!</p>` + detailHtml(d.detail, false), tab);
+    if (d.status === 'da_nop') {
+      const tm = (d.thuongMoi || []).map(x => `<div class="card reward big-reward">🎉 <b>Chúc mừng con đạt mốc “${esc(x.moTaMoc)}”!</b><p>Phần thưởng: ${esc(x.phanThuong)}</p></div>`).join('');
+      render('Ngày ' + d.ngay + '/' + d.soNgay + ' – đã nộp', `<p class="done-banner">✅ Con đã hoàn thành bài hôm nay. Hẹn con ngày mai!</p>${tm}
+        <div class="card"><div class="row between"><div class="qn">🧹 Việc nhà hôm nay</div><button class="btn sm" id="editvn">Bổ sung</button></div><div id="vnshow">${choresDayHtml(d.detail.viecNha)}</div></div>` + detailHtml(d.detail, false, true), tab);
+      document.getElementById('editvn').onclick = () => {
+        const cur = { ids: ((d.detail.viecNha || {}).viec || []).map(v => v.id), khac: (d.detail.viecNha || {}).khac || '' };
+        sheet(`<h3>Việc nhà hôm nay</h3><div id="vnedit">${choresPicker(d.viecNhaDanhMuc || [], cur)}</div><div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary" id="savevn">Lưu</button></div>`, (el, close) => {
+          bindChores(el.querySelector('#vnedit'), cur, () => { });
+          el.querySelector('#savevn').onclick = async () => {
+            try { const r = await api('child_chores', { viecNha: cur }); d.detail.viecNha = r.viecNha; document.getElementById('vnshow').innerHTML = choresDayHtml(r.viecNha); close(); toast('Đã lưu việc nhà. Bố mẹ sẽ thấy ngay.', 'ok'); }
+            catch (e) { if (!(await guard(e))) toast(e.message, 'err'); }
+          };
+        });
+      };
+      return;
+    }
     drawQuiz(d);
   }
 
   function drawSign(d) {
-    const ck = d.camKet.map(c => `<li>${esc(c.noiDung)}${c.kieu === 'toi_da' ? ` – <b>tối đa ${esc(c.mucTieu)} ${esc(c.donVi)}</b>` : c.kieu === 'toi_thieu' ? ` – <b>tối thiểu ${esc(c.mucTieu)} ${esc(c.donVi)}</b>` : ''} ${levelChip(c.muc)}</li>`).join('');
+    const ck = d.camKet.map(c => `<li>${esc(c.noiDung)}${c.kieu !== 'giu' ? ' – ' + ckTarget(c) : ''} ${levelChip(c.muc)}</li>`).join('');
     const kl = d.kyLuat.map(k => `<li>${levelChip(k.muc)} <b>${esc(k.ten)}:</b> ${esc(k.bienPhap)}</li>`).join('');
+    const mt = (d.mocThuong || []).map(m => `<li>🎁 <b>${esc(m.nhan)}:</b> ${esc(m.phanThuong)}</li>`).join('');
     render('Bản cam kết', `
+      <div class="card hero"><small>Đợt ${fmtDate(d.batDau)} → ${fmtDate(d.ketThuc)} · ${esc(d.tenBo)}</small><h2>${esc(d.tenBang)}</h2><p class="muted small">Con đọc kỹ rồi ký để bắt đầu đợt này.</p></div>
       <div class="card"><h3>Con cam kết mỗi ngày</h3><ol class="ck">${ck}</ol></div>
       <div class="card"><h3>Mức kỷ luật khi vi phạm</h3><ul class="plain">${kl}</ul>
       <p class="muted small">Bỏ lỡ bài một ngày hoặc trắc nghiệm dưới mức Đạt cũng bị tính vi phạm. Vi phạm một cam kết nhiều lần trong 7 ngày thì tăng một mức.</p></div>
-      <div class="card reward"><h3>🎁 Phần thưởng</h3><p>Hoàn thành và Đạt ${esc(d.streakDays)} ngày liên tiếp, không vi phạm: ${esc(d.reward)}</p></div>
+      ${mt ? `<div class="card reward"><h3>Khen thưởng theo mốc</h3><ul class="plain">${mt}</ul><p class="muted small">“Ngày tốt” là ngày con nộp bài, Đạt và không vi phạm.</p></div>` : ''}
       <form id="fs" class="card">
         <label class="field"><span>Con gõ đầy đủ họ tên để ký</span><input id="ten" required minlength="4" autocomplete="name"></label>
         <label class="check"><input type="checkbox" id="dy"> Con đã đọc kỹ, hiểu và tự nguyện thực hiện cam kết này.</label>
@@ -219,9 +238,29 @@
     document.getElementById('fs').onsubmit = async ev => {
       ev.preventDefault();
       const b = ev.target.querySelector('button'); b.disabled = true;
-      try { await api('child_sign', { hoTen: document.getElementById('ten').value, dongY: document.getElementById('dy').checked }); toast('Đã ký cam kết. Cố lên con!', 'ok'); mem.c_today = null; SCREENS.c_today(); }
+      try { await api('child_sign', { hoTen: document.getElementById('ten').value, dongY: document.getElementById('dy').checked, phanBoId: d.phanBoId }); toast('Đã ký cam kết. Cố lên con!', 'ok'); mem.c_today = null; SCREENS.c_today(); }
       catch (e) { b.disabled = false; if (!(await guard(e))) toast(e.message, 'err'); }
     };
+  }
+
+  /* Việc nhà: chọn nhanh từ danh mục + ghi chú việc khác */
+  function choresPicker(list, cur) {
+    cur = cur || { ids: [], khac: '' };
+    return `<div class="chips">${list.map(c => `<button type="button" class="chipbtn ${cur.ids.indexOf(c.id) >= 0 ? 'on' : ''}" data-chore="${esc(c.id)}">${esc(c.ten)}</button>`).join('')}</div>
+      <label class="field"><span>Việc khác / ghi chú cho bố mẹ</span><textarea id="vnk" rows="2" maxlength="500" placeholder="VD: Trông em cho mẹ đi chợ">${esc(cur.khac)}</textarea></label>`;
+  }
+  function bindChores(scope, cur, onChange) {
+    scope.querySelectorAll('[data-chore]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.chore, i = cur.ids.indexOf(id);
+      if (i >= 0) cur.ids.splice(i, 1); else cur.ids.push(id);
+      b.classList.toggle('on', i < 0); onChange();
+    }));
+    const k = scope.querySelector('#vnk'); if (k) k.addEventListener('input', () => { cur.khac = k.value; onChange(); });
+  }
+  function choresDayHtml(vn) {
+    if (!vn) return '';
+    const items = (vn.viec || []).map(v => `<span class="chip okbg">${esc(v.ten)}</span>`).join(' ');
+    return items || vn.khac ? `${items}${vn.khac ? `<p class="small">📝 ${esc(vn.khac)}</p>` : ''}` : '<p class="muted small">Chưa ghi việc nhà.</p>';
   }
 
   function drawQuiz(d) {
@@ -229,6 +268,7 @@
     const dk = 'nm30_draft_' + u.username + '_' + d.today;
     let dr; try { dr = JSON.parse(localStorage.getItem(dk) || 'null'); } catch (e) { dr = null; }
     dr = dr || { answers: {}, essay: '', camKet: {}, requestId: uuid() };
+    dr.viecNha = dr.viecNha || { ids: [], khac: '' };
     const save = () => { try { localStorage.setItem(dk, JSON.stringify(dr)); } catch (e) { } };
     save();
 
@@ -248,7 +288,9 @@
       <div class="card hero"><small>${esc(d.tenBo)} · Chủ đề hôm nay</small><h2>${esc(d.chuDe)}</h2><p class="muted small">Bắt buộc hoàn thành trước ${esc(d.close)}. Bài đang làm được tự lưu trong máy.</p></div>
       ${mc}${essay}
       <div class="card"><div class="qn">Tự đánh giá cam kết hôm nay</div><p class="muted small">Trung thực là cam kết quan trọng nhất. Bố mẹ sẽ đối chiếu.</p>${ck}</div>
+      <div class="card" id="vncard"><div class="qn">🧹 Việc nhà hôm nay con đã làm</div><p class="muted small">Chọn các việc đã làm. Tối nay làm thêm thì sau khi nộp bài con vẫn bổ sung được.</p>${choresPicker(d.viecNhaDanhMuc || [], dr.viecNha)}</div>
       <button class="btn primary block big" id="submit">Nộp bài</button>`, { tab: 'c_today' });
+    bindChores(document.getElementById('vncard'), dr.viecNha, save);
 
     const cnt = () => { const e = document.getElementById('essay'); if (!e) return; const n = e.value.trim().length; document.getElementById('cnt').textContent = n + ' / tối thiểu ' + d.essayMin + ' ký tự'; document.getElementById('cnt').className = 'small ' + (n >= d.essayMin ? 'okc' : 'muted'); };
     cnt();
@@ -273,7 +315,7 @@
       const ckMiss = d.camKet.find(c => dr.camKet[c.id] === undefined || dr.camKet[c.id] === null);
       if (ckMiss) { toast('Con chưa tự đánh giá: ' + ckMiss.noiDung, 'err'); return; }
       if (!(await confirmSheet('Nộp bài hôm nay?', 'Sau khi nộp con không sửa được nữa.', 'Nộp bài'))) return;
-      Outbox.put({ user: u.username, draftKey: dk, action: 'child_submit', params: { requestId: dr.requestId, answers: dr.answers, essay: dr.essay, camKet: dr.camKet } });
+      Outbox.put({ user: u.username, draftKey: dk, action: 'child_submit', params: { requestId: dr.requestId, answers: dr.answers, essay: dr.essay, camKet: dr.camKet, viecNha: dr.viecNha } });
       mem.c_today = null;
       const b = document.getElementById('submit'); b.disabled = true; b.textContent = 'Đang nộp…';
       await flushOutbox();
@@ -329,11 +371,12 @@
     const dotSel = parent && s.dots.length > 1 ? `<label class="field"><span>Đợt</span><select id="dotsel">${s.dots.map(x => `<option value="${esc(x.id)}" ${x.id === s.dot.id ? 'selected' : ''}>${dotLabel(x)}</option>`).join('')}</select></label>` : '';
     const lv = [1, 2, 3].map(m => `<div class="tile lv${m}"><b>${s.byLevel[m] || 0}</b><small>Mức ${m}</small></div>`).join('');
     render(t, `${extraTop || ''}${dotSel}
-      <div class="card dotcard"><small class="muted">Bộ câu hỏi</small><b>${esc(s.dot.tenBo)}</b><small class="muted">${fmtDate(s.dot.batDau)} → ${fmtDate(s.dot.ketThuc)} · ${s.soNgay} ngày · Đạt khi đúng từ ${esc(s.passPct)}%</small></div>
-      ${!s.signed ? '<div class="card warn">Con chưa ký cam kết.</div>' : ''}
+      <div class="card dotcard"><small class="muted">Bộ câu hỏi</small><b>${esc(s.dot.tenBo)}</b><small class="muted">${fmtDate(s.dot.batDau)} → ${fmtDate(s.dot.ketThuc)} · ${s.soNgay} ngày · Đạt khi đúng từ ${esc(s.passPct)}%</small>
+        <small class="muted">Cam kết: <b>${esc(s.dot.tenBang || '—')}</b> · ${s.signed ? (s.kyBoi ? '✍️ đã ký: ' + esc(s.kyBoi) : 'đã ký') : '<span class="errc">chưa ký</span>'}</small></div>
       <div class="tiles"><div class="tile"><b>${st.done}/${s.soNgay}</b><small>Đã làm</small></div><div class="tile"><b>${st.missed}</b><small>Bỏ lỡ</small></div><div class="tile"><b>${st.tiLe}%</b><small>Đúng trắc nghiệm</small></div><div class="tile"><b>${s.streak}</b><small>Chuỗi ngày tốt</small></div></div>
-      ${s.duThuong ? `<div class="card reward">🎁 Đủ ${esc(s.streakDays)} ngày liên tiếp! ${esc(s.reward)}</div>` : `<p class="muted small center">Cần ${Math.max(0, s.streakDays - s.streak)} ngày tốt liên tiếp nữa để nhận thưởng · Kỷ lục: ${s.best} ngày</p>`}
+      ${rewardsHtml(s, parent)}
       <div class="card"><h3>${s.soNgay} ngày</h3>${gridHtml(s, parent)}</div>
+      ${choresStatsHtml(s)}
       <div class="card"><h3>Vi phạm theo mức</h3><div class="tiles three">${lv}</div></div>
       ${parent && has('ky_luat') ? '<button class="btn primary block" data-act="addvp">＋ Ghi vi phạm</button>' : ''}
       <div class="card"><h3>Danh sách vi phạm</h3>${vpListHtml(s.viPham, parent)}</div>`, { tab });
@@ -341,9 +384,36 @@
     const ds = document.getElementById('dotsel');
     if (ds) ds.onchange = () => { mem.dot = mem.dot || {}; mem.dot[s.con] = ds.value; reload(); };
     if (parent) bindVpActions(s.con);
+    root.querySelectorAll('[data-rw]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await api('parent_setReward', { id: b.dataset.rw, trangThai: b.dataset.st }); toast(b.dataset.st === 'da_trao' ? 'Đã ghi nhận trao thưởng. 🎉' : 'Đã cập nhật.', 'ok'); mem.ov = null; reload(); }
+      catch (e) { b.disabled = false; if (!(await guard(e))) toast(e.message, 'err'); }
+    });
   }
 
-  function detailHtml(d, parent) {
+  function rewardsHtml(s, parent) {
+    const mocs = (s.mocs || []).map(m => {
+      const pct = Math.min(100, Math.round(m.hienTai * 100 / m.soNgay));
+      return `<div class="moc ${m.ngayDat ? 'done' : ''}"><div class="row between"><span>${m.ngayDat ? '✅' : '🎯'} <b>${esc(m.nhan)}</b></span><small>${m.ngayDat ? 'Đạt ' + fmtDate(m.ngayDat) : Math.min(m.hienTai, m.soNgay) + '/' + m.soNgay}</small></div>
+        <div class="bar"><i style="width:${m.ngayDat ? 100 : pct}%"></i></div><small class="muted">🎁 ${esc(m.phanThuong)}</small></div>`;
+    }).join('');
+    const got = (s.thuong || []).map(x => `<div class="rw ${x.trangThai}"><div class="row between"><b>🎁 ${esc(x.phanThuong)}</b><span class="chip ${x.trangThai === 'da_trao' ? 'okbg' : x.trangThai === 'huy' ? '' : 'warnbg'}">${RW_ST[x.trangThai] || x.trangThai}</span></div>
+      <small class="muted">${esc(x.moTaMoc)} · đạt ngày ${fmtDate(x.ngayDat)}${x.ghiChu ? ' · ' + esc(x.ghiChu) : ''}</small>
+      ${parent && has('ky_luat') && x.trangThai === 'cho_trao' ? `<div class="row gap"><button class="btn sm primary" data-rw="${esc(x.id)}" data-st="da_trao">✓ Đã trao</button><button class="btn sm ghost" data-rw="${esc(x.id)}" data-st="huy">Huỷ</button></div>` : ''}</div>`).join('');
+    if (!mocs && !got) return '';
+    return `<div class="card reward-card"><h3>🏆 Khen thưởng</h3><p class="small muted">Chuỗi ngày tốt hiện tại: <b>${s.streak}</b> · Kỷ lục: ${s.best} · Tổng ngày tốt: ${s.stats.tot}</p>${mocs}${got ? '<h3 class="mt">Đã đạt</h3>' + got : ''}</div>`;
+  }
+
+  function choresStatsHtml(s) {
+    const v = s.viecNha; if (!v) return '';
+    const max = Math.max(1, ...v.theoViec.map(x => x.soLan));
+    return `<div class="card"><h3>🧹 Việc nhà trong đợt</h3>
+      <div class="tiles three"><div class="tile"><b>${v.soNgayCo}</b><small>Ngày có làm</small></div><div class="tile"><b>${v.tongViec}</b><small>Lượt việc</small></div><div class="tile"><b>${s.stats.done ? Math.round(v.soNgayCo * 100 / s.stats.done) : 0}%</b><small>Ngày nộp bài có việc nhà</small></div></div>
+      ${v.theoViec.map(x => `<div class="hbar"><span>${esc(x.ten)}</span><div class="bar"><i style="width:${Math.round(x.soLan * 100 / max)}%"></i></div><b>${x.soLan}</b></div>`).join('') || '<p class="muted small">Chưa có việc nào được ghi.</p>'}
+      ${v.ghiChu.length ? `<details><summary class="small">Ghi chú việc khác (${v.ghiChu.length})</summary>${v.ghiChu.map(n => `<p class="small"><b>Ngày ${esc(n.ngay)} · ${fmtDate(n.ngayDuong)}:</b> ${esc(n.khac)}</p>`).join('')}</details>` : ''}</div>`;
+  }
+
+  function detailHtml(d, parent, noChores) {
     if (!d.submitted && !parent) return `<div class="empty"><div class="big">📭</div><p>Ngày này con chưa nộp bài.</p></div><div class="card"><h3>Vi phạm</h3>${vpListHtml(d.viPham || [], false)}</div>`;
     const qs = (d.tracNghiem || []).map((q, i) => `<div class="card q"><div class="qn">Câu ${i + 1}</div><p class="qt">${esc(q.cauHoi)}</p>
       ${['A', 'B', 'C', 'D'].map(k => { const right = q.dapAn === k, chose = q.chon === k; return `<div class="opt ro ${right ? 'right' : ''} ${chose && !right ? 'wrong' : ''}"><b>${k}</b><span>${esc(q[k])}</span>${right ? '<em>✓</em>' : chose ? '<em>✗</em>' : ''}</div>`; }).join('')}
@@ -353,6 +423,7 @@
       ${qs}
       ${d.tuLuanHoi ? `<div class="card"><div class="qn">Tự luận</div><p class="qt">${esc(d.tuLuanHoi)}</p>${d.submitted ? `<div class="essay">${esc(d.tuLuan)}</div>` : ''}</div>` : ''}
       ${ck ? `<div class="card"><div class="qn">Tự đánh giá cam kết</div>${ck}</div>` : ''}
+      ${d.submitted && !noChores ? `<div class="card"><div class="qn">🧹 Việc nhà con đã làm</div>${choresDayHtml(d.viecNha)}</div>` : ''}
       ${d.submitted && ((parent && has('ky_luat')) || d.nhanXet) ? `<div class="card"><div class="qn">Nhận xét của bố mẹ</div>${parent && has('ky_luat') ? `<textarea id="nx" rows="4" placeholder="Lời động viên hoặc góp ý cho con…">${esc(d.nhanXet)}</textarea><button class="btn primary" id="savenx">Lưu nhận xét</button>` : `<p>${esc(d.nhanXet)}</p><small class="muted">— ${esc(d.nguoiNhanXet)}</small>`}</div>` : ''}
       <div class="card"><h3>Vi phạm ngày này</h3>${vpListHtml(d.viPham || [], parent)}</div>`;
   }
@@ -377,6 +448,7 @@
         ${s.dot ? `<p class="small muted">📚 ${esc(s.dot.tenBo)}</p>` : ''}
         ${!s.signed ? '<p class="warn small">Chưa ký cam kết</p>' : ''}${status}
         <div class="tiles"><div class="tile"><b>${s.stats.done}</b><small>Đã làm</small></div><div class="tile"><b>${s.stats.missed}</b><small>Bỏ lỡ</small></div><div class="tile"><b>${s.stats.tiLe}%</b><small>Đúng</small></div><div class="tile"><b>${s.viPham.filter(v => v.trangThai === 'cho').length}</b><small>Kỷ luật chờ</small></div></div>
+        ${s.thuongCho ? `<p class="small okc"><b>🎁 ${s.thuongCho} khen thưởng chờ trao</b> – xem ở Toàn thời gian</p>` : ''}
         ${todayVp.length ? `<p class="small"><b>Vi phạm hôm nay:</b> ${todayVp.map(v => levelChip(v.muc) + ' ' + esc(v.noiDung)).join('<br>')}</p>` : ''}
         <div class="row gap">${(!s.dot || s.ngayHienTai > s.soNgay) && has('sua_cau_hoi') ? '<button class="btn sm primary" data-go-sets>Chọn bộ câu hỏi</button>' : ''}${today ? `<button class="btn sm" data-open="${k}" data-date="${today.ngayDuong}" data-n="${today.ngay}">Xem bài hôm nay</button>` : ''}<button class="btn sm ghost" data-all="${k}">Toàn thời gian ›</button></div></div>`;
     }).join('');
@@ -454,15 +526,17 @@
   }
 
   SCREENS.p_commit = async function () {
-    const t = 'Cam kết & kỷ luật';
+    const t = 'Tình trạng ký cam kết';
     const draw = c => {
       const kids = Object.keys(c.kids).map(k => { const x = c.kids[k]; return `<div class="card"><h3>${KID[k]}</h3>
-        <p class="${x.daKy ? 'okc' : 'errc'} small"><b>${x.daKy ? '✍️ Đã ký: ' + esc(x.hoTenKy) + ' · ' + esc(x.kyLuc) : 'Chưa ký cam kết'}</b></p>
-        <ol class="ck">${x.camKet.map(ck => `<li>${esc(ck.noiDung)}${ck.kieu !== 'giu' ? ` – <b>${ck.kieu === 'toi_da' ? 'tối đa' : 'tối thiểu'} ${esc(ck.mucTieu)} ${esc(ck.donVi)}</b>` : ''} ${levelChip(ck.muc)}</li>`).join('')}</ol></div>`; }).join('');
+        ${x.dot ? `<p class="small muted">Đợt ${fmtDate(x.dot.batDau)} → ${fmtDate(x.dot.ketThuc)} · ${esc(x.dot.tenBo)}<br>Bảng: <b>${esc(x.dot.tenBang || '—')}</b></p>
+        <p class="${x.daKy ? 'okc' : 'errc'} small"><b>${x.daKy ? '✍️ Đã ký: ' + esc(x.hoTenKy) + ' · ' + esc(x.kyLuc) : 'Con chưa ký cam kết của đợt này'}</b></p>
+        <ol class="ck">${x.camKet.map(ck => `<li>${esc(ck.noiDung)}${ck.kieu !== 'giu' ? ' – ' + ckTarget(ck) : ''} ${levelChip(ck.muc)}</li>`).join('')}</ol>
+        ${x.mocThuong.length ? `<ul class="plain small">${x.mocThuong.map(m => `<li>🎁 <b>${esc(m.nhan)}:</b> ${esc(m.phanThuong)}</li>`).join('')}</ul>` : ''}` : '<p class="muted">Chưa có đợt nào.</p>'}</div>`; }).join('');
       render(t, `${kids}<div class="card"><h3>Các mức kỷ luật</h3><ul class="plain">${c.kyLuat.map(k => `<li>${levelChip(k.muc)} <b>${esc(k.ten)}:</b> ${esc(k.bienPhap)}</li>`).join('')}</ul></div>
-        <p class="muted small">Sửa cam kết trong mục Quản lý → Cam kết. Tên và biện pháp của từng mức kỷ luật sửa trong Google Sheet (sheet KY_LUAT).</p>`, { tab: 'p_manage' });
+        <p class="muted small">Sửa cam kết và mốc thưởng ở Quản lý → Bảng cam kết & khen thưởng. Tên và biện pháp của từng mức kỷ luật sửa trong Google Sheet (sheet KY_LUAT).</p>`, { tab: 'p_manage' });
     };
-    if (mem.commit) draw(mem.commit); else loading(t);
+    loading(t);
     try { mem.commit = await api('parent_commitments'); mem.kl = mem.commit.kyLuat; draw(mem.commit); }
     catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.p_commit()); }
   };
@@ -471,8 +545,9 @@
   function manageItems() {
     const m = [];
     if (has('xem') || has('sua_cau_hoi')) m.push(['sets', '📚', 'Bộ câu hỏi', has('sua_cau_hoi') ? 'Tạo bộ từ Excel, chọn bộ cho từng con, sửa, xoá bộ' : 'Xem bộ câu hỏi của các con']);
-    if (has('sua_cau_hinh')) m.push(['commit_edit', '📝', 'Cam kết', 'Sửa nội dung, mục tiêu số phút, mức kỷ luật, bật/tắt']);
-    if (has('xem') || has('sua_cau_hinh')) m.push(['p_commit', '✍️', 'Bản đã ký & mức kỷ luật', 'Xem con đã ký cam kết chưa, các mức kỷ luật']);
+    if (has('xem') || has('sua_cau_hinh')) m.push(['commit_tables', '📝', 'Bảng cam kết & khen thưởng', has('sua_cau_hinh') ? 'Tạo bảng cam kết cho từng đợt, cam kết, mốc khen thưởng' : 'Xem các bảng cam kết và mốc khen thưởng']);
+    if (has('xem') || has('sua_cau_hinh')) m.push(['p_commit', '✍️', 'Tình trạng ký cam kết', 'Con đã ký bảng cam kết của đợt hiện tại chưa']);
+    if (has('xem') || has('sua_cau_hinh')) m.push(['chores', '🧹', 'Danh mục việc nhà', 'Các việc nhà để con chọn khi ghi lại mỗi ngày']);
     if (has('sua_cau_hinh')) m.push(['config', '⏱️', 'Cấu hình chung', 'Giờ mở/đóng bài, tỉ lệ Đạt, kỷ luật tự động, phần thưởng, phiên đăng nhập']);
     if (has('quan_tri')) m.push(['accounts', '👥', 'Tài khoản & phân quyền', 'Tạo tài khoản, cấp quyền, chọn con được xem, khoá, đặt lại mật khẩu']);
     return m;
@@ -493,8 +568,8 @@
       const kidCards = Object.keys(d.kids).map(k => {
         const x = d.kids[k], cur = x.hienTai, up = x.sapToi;
         return `<div class="card kidset"><div class="row between"><h3>${esc(x.tenCon)}</h3>${d.canEdit ? `<button class="btn sm primary" data-assign="${k}">${cur || up ? 'Đổi bộ' : 'Chọn bộ'}</button>` : ''}</div>
-          ${cur ? `<div class="dotline on"><b>Đang dùng:</b> ${esc(cur.tenBo)}<br><small class="muted">Ngày ${cur.ngayHienTai}/${cur.soNgay} · ${fmtDate(cur.batDau)} → ${fmtDate(cur.ketThuc)}</small>${d.canEdit ? `<button class="btn sm ghost" data-stop="${esc(cur.id)}" data-name="${esc(cur.tenBo)}" data-k="${k}">Dừng</button>` : ''}</div>` : '<p class="muted small">Hiện không dùng bộ nào.</p>'}
-          ${up ? `<div class="dotline"><b>Sắp tới:</b> ${esc(up.tenBo)}<br><small class="muted">Bắt đầu ${fmtDate(up.batDau)} · ${up.soNgay} ngày</small>${d.canEdit ? `<button class="btn sm ghost" data-stop="${esc(up.id)}" data-name="${esc(up.tenBo)}" data-k="${k}" data-up="1">Huỷ</button>` : ''}</div>` : ''}</div>`;
+          ${cur ? `<div class="dotline on"><b>Đang dùng:</b> ${esc(cur.tenBo)}<br><small class="muted">Ngày ${cur.ngayHienTai}/${cur.soNgay} · ${fmtDate(cur.batDau)} → ${fmtDate(cur.ketThuc)}<br>Cam kết: ${esc(cur.tenBang || '—')}${has('sua_cau_hinh') ? ` · <a href="#" data-chbang="${esc(cur.id)}" data-k="${k}">đổi bảng</a>` : ''}</small>${d.canEdit ? `<button class="btn sm ghost" data-stop="${esc(cur.id)}" data-name="${esc(cur.tenBo)}" data-k="${k}">Dừng</button>` : ''}</div>` : '<p class="muted small">Hiện không dùng bộ nào.</p>'}
+          ${up ? `<div class="dotline"><b>Sắp tới:</b> ${esc(up.tenBo)}<br><small class="muted">Bắt đầu ${fmtDate(up.batDau)} · ${up.soNgay} ngày<br>Cam kết: ${esc(up.tenBang || '—')}${has('sua_cau_hinh') ? ` · <a href="#" data-chbang="${esc(up.id)}" data-k="${k}">đổi bảng</a>` : ''}</small>${d.canEdit ? `<button class="btn sm ghost" data-stop="${esc(up.id)}" data-name="${esc(up.tenBo)}" data-k="${k}" data-up="1">Huỷ</button>` : ''}</div>` : ''}</div>`;
       }).join('');
       const setCards = d.sets.map(x => `<div class="card set">
           <div class="row between"><b>${esc(x.ten)}</b><span class="chip">${x.soNgay} ngày · ${x.soCau} câu</span></div>
@@ -508,6 +583,19 @@
         ${setCards || '<div class="empty"><p>Chưa có bộ câu hỏi nào.</p></div>'}`, { tab: (stack[0] || {}).tab });
       root.querySelectorAll('[data-open-set]').forEach(b => b.onclick = () => go('set_detail', { boId: b.dataset.openSet }));
       root.querySelectorAll('[data-assign]').forEach(b => b.onclick = () => assignSheet(d, b.dataset.assign));
+      root.querySelectorAll('[data-chbang]').forEach(b => b.onclick = async ev => {
+        ev.preventDefault();
+        let ct; try { ct = await api('parent_commitTables'); } catch (e) { return toast(e.message, 'err'); }
+        const dot = [d.kids[b.dataset.k].hienTai, d.kids[b.dataset.k].sapToi].find(x => x && x.id === b.dataset.chbang);
+        sheet(`<h3>Đổi bảng cam kết</h3><p class="small muted">${esc(KID[b.dataset.k])} · ${esc(dot.tenBo)}. Sau khi đổi, con phải ký lại bảng mới mới làm bài được.</p>
+          <label class="field"><span>Bảng cam kết</span><select id="cbs">${ct.tables.map(x => `<option value="${esc(x.id)}" ${x.id === dot.bangId ? 'selected' : ''}>${esc(x.ten)}</option>`).join('')}</select></label>
+          <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary" id="cbok">Đổi bảng</button></div>`, (el, close) => {
+          el.querySelector('#cbok').onclick = async () => {
+            try { await api('parent_setDotCommit', { phanBoId: dot.id, bangId: el.querySelector('#cbs').value }); close(); toast('Đã đổi bảng cam kết. Con cần ký lại.', 'ok'); mem.ov = null; SCREENS.sets(); }
+            catch (e) { toast(e.message, 'err'); }
+          };
+        });
+      });
       root.querySelectorAll('[data-stop]').forEach(b => b.onclick = async () => {
         const isUp = !!b.dataset.up;
         if (!(await confirmSheet(isUp ? 'Huỷ bộ sắp dùng?' : 'Dừng bộ đang dùng?', (isUp ? 'Huỷ' : 'Dừng') + ' “' + b.dataset.name + '” của ' + KID[b.dataset.k].toLowerCase() + '.' + (isUp ? '' : ' Nếu hôm nay con chưa nộp bài thì không bị tính bỏ lỡ hôm nay.'), isUp ? 'Huỷ bộ' : 'Dừng'))) return;
@@ -530,23 +618,27 @@
     catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.sets()); }
   };
 
-  function assignSheet(d, con) {
+  async function assignSheet(d, con) {
     const x = d.kids[con], cur = x.hienTai;
     if (!d.sets.length) return toast('Chưa có bộ câu hỏi nào. Hãy tạo bộ trước.', 'err');
+    let ct; try { ct = await api('parent_commitTables'); } catch (e) { return toast(e.message, 'err'); }
+    if (!ct.tables.length) return toast('Chưa có bảng cam kết nào. Hãy tạo bảng cam kết trước.', 'err');
+    const defBang = (x.sapToi || cur || {}).bangId || '';
     sheet(`<h3>Chọn bộ cho ${esc(x.tenCon.toLowerCase())}</h3><form id="fas">
       <label class="field"><span>Bộ câu hỏi</span><select id="asb">${d.sets.map(s => `<option value="${esc(s.id)}">${esc(s.ten)} (${s.soNgay} ngày)</option>`).join('')}</select></label>
+      <label class="field"><span>Bảng cam kết của đợt này</span><select id="asc">${ct.tables.map(t => `<option value="${esc(t.id)}" ${t.id === defBang ? 'selected' : ''}>${esc(t.ten)}</option>`).join('')}</select></label>
       <label class="field"><span>Bắt đầu từ ngày</span><input id="asd" type="date" value="${tomorrow()}" min="${esc(d.today)}" required></label>
       <p class="small muted" id="asn"></p>
       <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
       const note = () => {
         const v = el.querySelector('#asd').value;
-        el.querySelector('#asn').textContent = (cur ? '“' + cur.tenBo + '” sẽ kết thúc vào ngày trước ' + fmtDate(v) + '. ' : '') + (x.sapToi ? 'Bộ sắp tới “' + x.sapToi.tenBo + '” sẽ bị thay thế. ' : '') + 'Mỗi con có bộ và ngày bắt đầu riêng.';
+        el.querySelector('#asn').textContent = (cur ? '“' + cur.tenBo + '” sẽ kết thúc vào ngày trước ' + fmtDate(v) + '. ' : '') + (x.sapToi ? 'Bộ sắp tới “' + x.sapToi.tenBo + '” sẽ bị thay thế. ' : '') + 'Con sẽ ký bảng cam kết mới trước khi làm bài ngày đầu.';
       };
       el.querySelector('#asd').onchange = note; note();
       el.querySelector('#fas').onsubmit = async ev => {
         ev.preventDefault();
         const b = ev.target.querySelector('.primary'); b.disabled = true;
-        try { await api('parent_assign', { con, boId: el.querySelector('#asb').value, batDau: el.querySelector('#asd').value }); close(); toast('Đã chọn bộ cho ' + x.tenCon.toLowerCase() + '.', 'ok'); mem.ov = null; mem.sets = null; SCREENS.sets(); }
+        try { await api('parent_assign', { con, boId: el.querySelector('#asb').value, bangId: el.querySelector('#asc').value, batDau: el.querySelector('#asd').value }); close(); toast('Đã chọn bộ cho ' + x.tenCon.toLowerCase() + '.', 'ok'); mem.ov = null; mem.sets = null; SCREENS.sets(); }
         catch (e) { b.disabled = false; toast(e.message, 'err'); }
       };
     });
@@ -626,36 +718,145 @@
     };
   };
 
-  SCREENS.commit_edit = async function () {
-    const t = 'Sửa cam kết';
+  /* ----- Bảng cam kết & khen thưởng ----- */
+  const KIEU_CK = { giu: 'Giữ / không giữ', toi_da: 'Tối đa (số)', toi_thieu: 'Tối thiểu (số)' };
+  const KIEU_MOC = { lien_tiep: 'Ngày tốt liên tiếp', tong: 'Tổng số ngày tốt trong đợt' };
+
+  SCREENS.commit_tables = async function () {
+    const t = 'Bảng cam kết & khen thưởng';
     loading(t);
-    let c;
-    try { c = mem.commit = await api('parent_commitments'); mem.kl = c.kyLuat; }
-    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.commit_edit()); return; }
-    const all = {};
-    const html = Object.keys(c.kids).map(k => `<div class="card"><h3>${KID[k]}</h3>${c.kids[k].camKet.map(ck => { all[ck.id] = ck; return `
-      <div class="ckrow ${ck.active ? '' : 'off'}"><p>${esc(ck.noiDung)}</p>
-      <p class="small">${ck.kieu !== 'giu' ? `${ck.kieu === 'toi_da' ? 'Tối đa' : 'Tối thiểu'} <b>${esc(ck.mucTieu)} ${esc(ck.donVi)}</b> · ` : ''}${levelChip(ck.muc)} ${ck.active ? '' : '<span class="chip">Đang tắt</span>'}</p>
-      <button class="btn sm" data-ed="${esc(ck.id)}">Sửa</button></div>`; }).join('')}</div>`).join('');
-    render(t, html + '<p class="muted small">Con đã ký vẫn giữ bản gốc lúc ký; mỗi ngày con tự đánh giá theo cam kết hiện tại. Nên báo cho con khi sửa.</p>', { tab: 'p_manage' });
-    root.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
-      const ck = all[b.dataset.ed];
-      sheet(`<h3>Sửa cam kết</h3><form id="fc">
-        <label class="field"><span>Nội dung</span><textarea id="cn" rows="3" required>${esc(ck.noiDung)}</textarea></label>
-        ${ck.kieu !== 'giu' ? `<label class="field"><span>${ck.kieu === 'toi_da' ? 'Tối đa' : 'Tối thiểu'} (${esc(ck.donVi)})</span><input id="cm" type="number" inputmode="numeric" min="0" max="1440" value="${esc(ck.mucTieu)}" required></label>` : ''}
-        <label class="field"><span>Mức kỷ luật khi vi phạm</span><select id="cl">${c.kyLuat.map(k => `<option value="${k.muc}" ${k.muc === ck.muc ? 'selected' : ''}>Mức ${k.muc} – ${esc(k.ten)}</option>`).join('')}</select></label>
-        <label class="check"><input type="checkbox" id="ca" ${ck.active ? 'checked' : ''}> Đang áp dụng</label>
-        <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
-        el.querySelector('#fc').onsubmit = async ev => {
-          ev.preventDefault();
-          const sbt = ev.target.querySelector('.primary'); sbt.disabled = true;
-          try {
-            await api('parent_commitSave', { id: ck.id, noiDung: el.querySelector('#cn').value, mucTieu: el.querySelector('#cm') ? el.querySelector('#cm').value : '', mucKyLuat: Number(el.querySelector('#cl').value), active: el.querySelector('#ca').checked });
-            close(); toast('Đã lưu cam kết.', 'ok'); mem.commit = null; SCREENS.commit_edit();
-          } catch (e) { sbt.disabled = false; toast(e.message, 'err'); }
-        };
-      });
+    let d;
+    try { d = mem.ct = await api('parent_commitTables'); }
+    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.commit_tables()); return; }
+    const cards = d.tables.map(x => `<div class="card set">
+        <div class="row between"><b>${esc(x.ten)}</b><span class="chip">${x.camKet.filter(i => i.active).length} cam kết · ${x.mocThuong.filter(m => m.active).length} mốc thưởng</span></div>
+        ${x.moTa ? `<p class="small muted">${esc(x.moTa)}</p>` : ''}
+        <p class="small">${x.suDung.map(s => `<span class="chip ${s.kieu === 'dang_dung' ? 'okbg' : ''}">${esc(s.tenCon)} ${s.kieu === 'dang_dung' ? 'đang dùng' : 'từ ' + fmtDate(s.batDau)}</span>`).join(' ') || '<span class="muted">Chưa dùng cho đợt nào</span>'}</p>
+        <div class="row gap"><button class="btn sm" data-open-ct="${esc(x.id)}">Xem${d.canEdit ? ' / sửa' : ''}</button>
+        ${d.canEdit ? `<button class="btn sm ghost" data-copy-ct="${esc(x.id)}">Nhân bản</button><button class="btn sm danger" data-del-ct="${esc(x.id)}">Xoá</button>` : ''}</div></div>`).join('');
+    render(t, `<p class="small muted">Mỗi đợt của con dùng một bảng cam kết. Khi bắt đầu đợt mới hoặc đổi bảng, con phải ký lại. Mốc khen thưởng tự được ghi nhận khi con đạt; bố mẹ bấm “Đã trao” sau khi trao.</p>
+      ${d.canEdit ? '<button class="btn primary block" id="newct">＋ Tạo bảng cam kết mới</button>' : ''}${cards || '<div class="empty"><p>Chưa có bảng cam kết nào.</p></div>'}`, { tab: stack[0].tab });
+    root.querySelectorAll('[data-open-ct]').forEach(b => b.onclick = () => go('commit_table', { id: b.dataset.openCt }));
+    root.querySelectorAll('[data-copy-ct]').forEach(b => b.onclick = () => tableSheet(d, null, b.dataset.copyCt));
+    root.querySelectorAll('[data-del-ct]').forEach(b => b.onclick = async () => {
+      const x = d.tables.find(y => y.id === b.dataset.delCt);
+      if (!(await confirmSheet('Xoá “' + x.ten + '”?', 'Các đợt cũ đã ký vẫn giữ bản cam kết lúc ký.', 'Xoá bảng'))) return;
+      try { await api('parent_commitTableDelete', { id: x.id }); toast('Đã xoá bảng.', 'ok'); SCREENS.commit_tables(); }
+      catch (e) { if (!(await guard(e))) toast(e.message, 'err'); }
     });
+    const nb = document.getElementById('newct'); if (nb) nb.onclick = () => tableSheet(d, null, '');
+  };
+
+  function tableSheet(d, x, copyFrom) {
+    const isNew = !x;
+    const src = copyFrom ? d.tables.find(t => t.id === copyFrom) : null;
+    sheet(`<h3>${isNew ? 'Tạo bảng cam kết' : 'Đổi tên bảng'}</h3><form id="ftb">
+      <label class="field"><span>Tên bảng (ví dụ: Cam kết con trai – đợt 2)</span><input id="tbn" required minlength="2" maxlength="80" value="${esc(x ? x.ten : src ? src.ten + ' (bản sao)' : '')}"></label>
+      <label class="field"><span>Mô tả (không bắt buộc)</span><textarea id="tbm" rows="2" maxlength="300">${esc(x ? x.moTa : src ? src.moTa : '')}</textarea></label>
+      ${isNew ? `<label class="field"><span>Bắt đầu từ</span><select id="tbc"><option value="">Bảng trống</option>${d.tables.map(t => `<option value="${esc(t.id)}" ${t.id === copyFrom ? 'selected' : ''}>Sao chép “${esc(t.ten)}”</option>`).join('')}</select></label>` : ''}
+      <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
+      el.querySelector('#ftb').onsubmit = async ev => {
+        ev.preventDefault();
+        const b = ev.target.querySelector('.primary'); b.disabled = true;
+        try {
+          const r = await api('parent_commitTableSave', { id: x ? x.id : '', ten: el.querySelector('#tbn').value, moTa: el.querySelector('#tbm').value, copyFrom: isNew ? el.querySelector('#tbc').value : '' });
+          close(); toast('Đã lưu.', 'ok');
+          if (isNew) go('commit_table', { id: r.id }); else reload();
+        } catch (e) { b.disabled = false; toast(e.message, 'err'); }
+      };
+    });
+  }
+
+  SCREENS.commit_table = async function (a) {
+    const t = 'Bảng cam kết';
+    loading(t);
+    let d;
+    try { d = mem.ct = await api('parent_commitTables'); }
+    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.commit_table(a)); return; }
+    const x = d.tables.find(y => y.id === a.id);
+    if (!x) return render(t, '<div class="empty"><p>Bảng cam kết không còn tồn tại.</p></div>', { tab: stack[0].tab });
+    const ed = d.canEdit;
+    const items = x.camKet.map(i => `<div class="ckrow ${i.active ? '' : 'off'}"><p>${esc(i.noiDung)}</p>
+      <div class="row between"><small>${ckTarget(i)} ${levelChip(i.muc)} ${i.active ? '' : '<span class="chip">Đang tắt</span>'}</small>${ed ? `<button class="btn sm ghost" data-ei="${esc(i.id)}">Sửa</button>` : ''}</div></div>`).join('');
+    const mocs = x.mocThuong.map(m => `<div class="ckrow ${m.active ? '' : 'off'}"><p>🎁 <b>${esc(m.nhan)}</b></p>
+      <div class="row between"><small>${esc(m.phanThuong)} ${m.active ? '' : '<span class="chip">Đang tắt</span>'}</small>${ed ? `<button class="btn sm ghost" data-em="${esc(m.id)}">Sửa</button>` : ''}</div></div>`).join('');
+    render(x.ten, `<div class="card"><div class="row between"><b>${esc(x.ten)}</b>${ed ? '<button class="btn sm ghost" id="ren">Đổi tên</button>' : ''}</div>${x.moTa ? `<p class="small muted">${esc(x.moTa)}</p>` : ''}
+        ${x.suDung.length ? `<p class="small warn">Đang dùng cho ${esc(x.suDung.map(s => s.tenCon).join(', '))}. Thay đổi áp dụng cho các ngày tiếp theo; bản con đã ký vẫn được lưu nguyên.</p>` : ''}</div>
+      <div class="card"><h3>Cam kết</h3>${items || '<p class="muted">Chưa có cam kết nào.</p>'}${ed ? '<button class="btn block" id="addi">＋ Thêm cam kết</button>' : ''}</div>
+      <div class="card"><h3>Mốc khen thưởng</h3><p class="small muted">“Ngày tốt” = nộp bài, Đạt, không có vi phạm (vi phạm được miễn thì không tính).</p>${mocs || '<p class="muted">Chưa có mốc nào.</p>'}${ed ? '<button class="btn block" id="addm">＋ Thêm mốc khen thưởng</button>' : ''}</div>
+      <div class="card"><h3>Mức kỷ luật (dùng chung)</h3><ul class="plain">${d.kyLuat.map(k => `<li>${levelChip(k.muc)} <b>${esc(k.ten)}:</b> ${esc(k.bienPhap)}</li>`).join('')}</ul></div>`, { tab: stack[0].tab });
+    if (!ed) return;
+    document.getElementById('ren').onclick = () => tableSheet(d, x, '');
+    document.getElementById('addi').onclick = () => itemSheet(d, x, null);
+    document.getElementById('addm').onclick = () => mocSheet(x, null);
+    root.querySelectorAll('[data-ei]').forEach(b => b.onclick = () => itemSheet(d, x, x.camKet.find(i => i.id === b.dataset.ei)));
+    root.querySelectorAll('[data-em]').forEach(b => b.onclick = () => mocSheet(x, x.mocThuong.find(m => m.id === b.dataset.em)));
+  };
+
+  function itemSheet(d, x, it) {
+    it = it || { noiDung: '', kieu: 'giu', mucTieu: '', donVi: 'phút', muc: 1, active: true };
+    sheet(`<h3>${it.id ? 'Sửa cam kết' : 'Thêm cam kết'}</h3><form id="fi">
+      <label class="field"><span>Nội dung</span><textarea id="in" rows="3" required minlength="5" maxlength="300">${esc(it.noiDung)}</textarea></label>
+      <label class="field"><span>Cách con tự đánh giá mỗi ngày</span><select id="ik">${Object.keys(KIEU_CK).map(k => `<option value="${k}" ${it.kieu === k ? 'selected' : ''}>${KIEU_CK[k]}</option>`).join('')}</select></label>
+      <div id="inum" class="row gap" ${it.kieu === 'giu' ? 'hidden' : ''}><label class="field grow"><span>Mục tiêu</span><input id="imt" type="number" inputmode="numeric" min="0" max="1440" value="${esc(it.mucTieu)}"></label>
+        <label class="field grow"><span>Đơn vị</span><input id="idv" maxlength="20" value="${esc(it.donVi || 'phút')}"></label></div>
+      <label class="field"><span>Mức kỷ luật khi không giữ</span><select id="il">${d.kyLuat.map(k => `<option value="${k.muc}" ${k.muc === it.muc ? 'selected' : ''}>Mức ${k.muc} – ${esc(k.ten)}</option>`).join('')}</select></label>
+      <label class="check"><input type="checkbox" id="ia" ${it.active ? 'checked' : ''}> Đang áp dụng</label>
+      <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
+      el.querySelector('#ik').onchange = () => { el.querySelector('#inum').hidden = el.querySelector('#ik').value === 'giu'; };
+      el.querySelector('#fi').onsubmit = async ev => {
+        ev.preventDefault();
+        const b = ev.target.querySelector('.primary'); b.disabled = true;
+        try {
+          await api('parent_commitItemSave', { bangId: x.id, id: it.id || '', noiDung: el.querySelector('#in').value, kieu: el.querySelector('#ik').value, mucTieu: el.querySelector('#imt').value, donVi: el.querySelector('#idv').value, mucKyLuat: Number(el.querySelector('#il').value), active: el.querySelector('#ia').checked });
+          close(); toast('Đã lưu cam kết.', 'ok'); reload();
+        } catch (e) { b.disabled = false; toast(e.message, 'err'); }
+      };
+    });
+  }
+
+  function mocSheet(x, m) {
+    m = m || { kieu: 'lien_tiep', soNgay: 7, phanThuong: '', active: true };
+    sheet(`<h3>${m.id ? 'Sửa mốc khen thưởng' : 'Thêm mốc khen thưởng'}</h3><form id="fm">
+      <label class="field"><span>Loại mốc</span><select id="mk">${Object.keys(KIEU_MOC).map(k => `<option value="${k}" ${m.kieu === k ? 'selected' : ''}>${KIEU_MOC[k]}</option>`).join('')}</select></label>
+      <label class="field"><span>Số ngày</span><input id="mn" type="number" inputmode="numeric" min="1" max="100" required value="${esc(m.soNgay)}"></label>
+      <label class="field"><span>Phần thưởng</span><textarea id="mp" rows="2" required maxlength="300" placeholder="VD: Cả nhà đi ăn kem">${esc(m.phanThuong)}</textarea></label>
+      <label class="check"><input type="checkbox" id="ma" ${m.active ? 'checked' : ''}> Đang áp dụng</label>
+      <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
+      el.querySelector('#fm').onsubmit = async ev => {
+        ev.preventDefault();
+        const b = ev.target.querySelector('.primary'); b.disabled = true;
+        try {
+          await api('parent_mocSave', { bangId: x.id, id: m.id || '', kieu: el.querySelector('#mk').value, soNgay: Number(el.querySelector('#mn').value), phanThuong: el.querySelector('#mp').value, active: el.querySelector('#ma').checked });
+          close(); toast('Đã lưu mốc khen thưởng.', 'ok'); reload();
+        } catch (e) { b.disabled = false; toast(e.message, 'err'); }
+      };
+    });
+  }
+
+  /* ----- Danh mục việc nhà ----- */
+  SCREENS.chores = async function () {
+    const t = 'Danh mục việc nhà';
+    loading(t);
+    let list;
+    try { list = (await api('parent_chores')).list; }
+    catch (e) { if (!(await guard(e))) errorView(t, e, () => SCREENS.chores()); return; }
+    const ed = has('sua_cau_hinh');
+    render(t, `<p class="small muted">Các con chọn những việc đã làm mỗi ngày từ danh mục này, và ghi thêm việc khác nếu có.</p>
+      <div class="card">${list.map(c => `<div class="ckrow ${c.active ? '' : 'off'}"><div class="row between"><span>🧹 ${esc(c.ten)} ${c.active ? '' : '<span class="chip">Đang tắt</span>'}</span>${ed ? `<button class="btn sm ghost" data-ch="${esc(c.id)}">Sửa</button>` : ''}</div></div>`).join('')}
+      ${ed ? '<button class="btn block" id="addch">＋ Thêm việc</button>' : ''}</div>`, { tab: stack[0].tab });
+    const open = c => sheet(`<h3>${c ? 'Sửa việc nhà' : 'Thêm việc nhà'}</h3><form id="fch">
+        <label class="field"><span>Tên việc</span><input id="chn" required minlength="2" maxlength="80" value="${esc(c ? c.ten : '')}"></label>
+        ${c ? `<label class="check"><input type="checkbox" id="cha" ${c.active ? 'checked' : ''}> Đang dùng</label>` : ''}
+        <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
+      el.querySelector('#fch').onsubmit = async ev => {
+        ev.preventDefault();
+        try { await api('parent_choreSave', { id: c ? c.id : '', ten: el.querySelector('#chn').value, active: c ? el.querySelector('#cha').checked : true }); close(); toast('Đã lưu.', 'ok'); reload(); }
+        catch (e) { toast(e.message, 'err'); }
+      };
+    });
+    root.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => open(list.find(c => c.id === b.dataset.ch)));
+    const ad = document.getElementById('addch'); if (ad) ad.onclick = () => open(null);
   };
 
   SCREENS.config = async function () {

@@ -173,3 +173,24 @@ h3.sec { margin: 18px 4px 10px; }
 .card.set .row.gap { flex-wrap: wrap; }
 .card.dotcard { display: flex; flex-direction: column; gap: 2px; border-left: 4px solid var(--accent); }
 .btn.sm.danger { min-height: 40px; }
+
+/* v2.1 – Việc nhà, khen thưởng */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.chipbtn { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); font-size: .92rem; }
+.chipbtn.on { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
+.chipbtn.on::before { content: '✓ '; }
+.chip.warnbg { background: var(--warnbg); color: var(--warn); }
+.bar { height: 8px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 6px 0 4px; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--primary-2), var(--brand-green, #3cb44a)); border-radius: 6px; }
+.moc { padding: 10px 0; border-top: 1px solid var(--line); }
+.moc:first-of-type { border-top: 0; }
+.moc.done .bar i { background: var(--ok); }
+.rw { padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: var(--bg); }
+.rw.huy { opacity: .55; }
+.reward-card { border-top: 4px solid var(--accent); }
+.big-reward { font-size: 1.05rem; border: 2px solid var(--ok); }
+h3.mt { margin-top: 14px; }
+.hbar { display: grid; grid-template-columns: minmax(90px, 38%) 1fr 28px; align-items: center; gap: 8px; font-size: .9rem; margin: 4px 0; }
+.hbar .bar { margin: 0; }
+.field.grow { flex: 1; }
+details summary { cursor: pointer; color: var(--primary); margin-top: 8px; }
