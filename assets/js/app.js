@@ -491,12 +491,13 @@
         <div class="tiles"><div class="tile"><b>${s.stats.done}</b><small>Đã làm</small></div><div class="tile"><b>${s.stats.missed}</b><small>Bỏ lỡ</small></div><div class="tile"><b>${s.stats.tiLe}%</b><small>Đúng</small></div><div class="tile"><b>${s.viPham.filter(v => v.trangThai === 'cho').length}</b><small>Kỷ luật chờ</small></div></div>
         ${s.thuongCho ? `<p class="small okc"><b>🎁 ${s.thuongCho} khen thưởng chờ trao</b> – xem ở Toàn thời gian</p>` : ''}
         ${todayVp.length ? `<p class="small"><b>Vi phạm hôm nay:</b> ${todayVp.map(v => levelChip(v.muc) + ' ' + esc(v.noiDung)).join('<br>')}</p>` : ''}
-        <div class="row gap">${(!s.dot || s.ngayHienTai > s.soNgay) && has('sua_cau_hoi') ? '<button class="btn sm primary" data-go-sets>Chọn bộ câu hỏi</button>' : ''}${today ? `<button class="btn sm" data-open="${k}" data-date="${today.ngayDuong}" data-n="${today.ngay}">Xem bài hôm nay</button>` : ''}<button class="btn sm ghost" data-all="${k}">Toàn thời gian ›</button></div></div>`;
+        <div class="row gap">${(!s.dot || s.ngayHienTai > s.soNgay) && has('sua_cau_hoi') ? '<button class="btn sm primary" data-go-sets>Chọn bộ câu hỏi</button>' : ''}${today ? `<button class="btn sm" data-open="${k}" data-date="${today.ngayDuong}" data-n="${today.ngay}">Xem bài hôm nay</button>` : ''}<button class="btn sm ghost" data-all="${k}">Toàn thời gian ›</button>${canSchedule() ? `<button class="btn sm ghost" data-sched="${k}">📅 Ngày & giờ</button>` : ''}</div></div>`;
     }).join('');
     render('Hôm nay · ' + fmtDate(ov.today), (cards || '<div class="empty"><p>Tài khoản chưa được cấp quyền xem con nào.</p></div>') + (has('ky_luat') ? '<button class="btn primary block" data-act="addvp">＋ Ghi vi phạm</button>' : ''), { tab: 'p_today' });
     root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => go('day', { con: b.dataset.open, ngayDuong: b.dataset.date, ngay: b.dataset.n, parent: true }));
     root.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { mem.kid = b.dataset.all; go('p_all', {}, { tab: true }); });
     root.querySelectorAll('[data-go-sets]').forEach(b => b.onclick = () => go('sets', {}));
+    root.querySelectorAll('[data-sched]').forEach(b => b.onclick = () => scheduleSheet(b.dataset.sched, ov.kids[b.dataset.sched].dot));
     bindVpActions('son');
   }
 
@@ -606,7 +607,7 @@
     const draw = d => {
       const kidCards = Object.keys(d.kids).map(k => {
         const x = d.kids[k], cur = x.hienTai, up = x.sapToi;
-        return `<div class="card kidset"><div class="row between"><h3>${esc(x.tenCon)}</h3>${d.canEdit ? `<button class="btn sm primary" data-assign="${k}">${cur || up ? 'Đổi bộ' : 'Chọn bộ'}</button>` : ''}</div>
+        return `<div class="card kidset"><div class="row between"><h3>${esc(x.tenCon)}</h3><div class="row gap0">${canSchedule() && (cur || up || x.dots.length) ? `<button class="btn sm ghost" data-sched="${k}">📅 Ngày & giờ</button>` : ''}${d.canEdit ? `<button class="btn sm primary" data-assign="${k}">${cur || up ? 'Đổi bộ' : 'Chọn bộ'}</button>` : ''}</div></div>
           ${cur ? `<div class="dotline on"><b>Đang dùng:</b> ${esc(cur.tenBo)}<br><small class="muted">Ngày ${cur.ngayHienTai}/${cur.soNgay} · ${fmtDate(cur.batDau)} → ${fmtDate(cur.ketThuc)}<br>Cam kết: ${esc(cur.tenBang || '—')}${has('sua_cau_hinh') ? ` · <a href="#" data-chbang="${esc(cur.id)}" data-k="${k}">đổi bảng</a>` : ''}</small>${d.canEdit ? `<button class="btn sm ghost" data-stop="${esc(cur.id)}" data-name="${esc(cur.tenBo)}" data-k="${k}">Dừng</button>` : ''}</div>` : '<p class="muted small">Hiện không dùng bộ nào.</p>'}
           ${up ? `<div class="dotline"><b>Sắp tới:</b> ${esc(up.tenBo)}<br><small class="muted">Bắt đầu ${fmtDate(up.batDau)} · ${up.soNgay} ngày<br>Cam kết: ${esc(up.tenBang || '—')}${has('sua_cau_hinh') ? ` · <a href="#" data-chbang="${esc(up.id)}" data-k="${k}">đổi bảng</a>` : ''}</small>${d.canEdit ? `<button class="btn sm ghost" data-stop="${esc(up.id)}" data-name="${esc(up.tenBo)}" data-k="${k}" data-up="1">Huỷ</button>` : ''}</div>` : ''}</div>`;
       }).join('');
@@ -622,6 +623,7 @@
         ${setCards || '<div class="empty"><p>Chưa có bộ câu hỏi nào.</p></div>'}`, { tab: (stack[0] || {}).tab });
       root.querySelectorAll('[data-open-set]').forEach(b => b.onclick = () => go('set_detail', { boId: b.dataset.openSet }));
       root.querySelectorAll('[data-assign]').forEach(b => b.onclick = () => assignSheet(d, b.dataset.assign));
+      root.querySelectorAll('[data-sched]').forEach(b => b.onclick = () => { const x = d.kids[b.dataset.sched]; scheduleSheet(b.dataset.sched, x.sapToi || x.hienTai || x.dots[0]); });
       root.querySelectorAll('[data-chbang]').forEach(b => b.onclick = async ev => {
         ev.preventDefault();
         let ct; try { ct = await api('parent_commitTables'); } catch (e) { return toast(e.message, 'err'); }
@@ -655,6 +657,61 @@
     const d = await load('sets', 'parent_sets', {}, t, () => SCREENS.sets());
     if (d) draw(d);
   };
+
+  /* ----- Nút riêng: đổi ngày bắt đầu (từng con) và giờ mở/đóng bài (chung) ----- */
+  function canSchedule() { return has('sua_cau_hoi') || has('sua_cau_hinh'); }
+  async function scheduleSheet(con, dot) {
+    const canDate = has('sua_cau_hoi') && dot && dot.boId;
+    const canTime = has('sua_cau_hinh');
+    let cfg = null;
+    if (canTime) { try { cfg = await apiRaw('parent_configGet', {}); } catch (e) { return toast(e.message, 'err'); } }
+    const val = k => ((cfg && cfg.items.find(i => i.khoa === k)) || {}).giaTri || '';
+    const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+    const isUp = !!dot && dot.trangThai === 'sap_toi';
+    const defDate = isUp ? dot.batDau : tomorrow();
+    sheet(`<h3>📅 Ngày & giờ – ${esc(KID[con])}</h3><form id="fsch">
+      ${canDate ? `<div class="card flat"><p class="small muted">Bộ: <b>${esc(dot.tenBo)}</b>${dot.tenBang ? ' · Cam kết: ' + esc(dot.tenBang) : ''}<br>Hiện tại: ${isUp ? 'bắt đầu ' + fmtDate(dot.batDau) : fmtDate(dot.batDau) + ' → ' + fmtDate(dot.ketThuc)}</p>
+        <label class="field"><span>Ngày bắt đầu (ngày 1)</span><input id="sd" type="date" min="${today}" value="${defDate}"></label>
+        <p class="small muted" id="sdn"></p></div>` : dot ? '' : `<p class="small muted">${esc(KID[con])} chưa có bộ câu hỏi – hãy dùng nút “Chọn bộ” ở Quản lý → Bộ câu hỏi.</p>`}
+      ${canTime ? `<div class="card flat"><div class="row gap"><label class="field grow"><span>Giờ mở bài</span><input id="so" type="time" value="${esc(val('gio_mo_bai'))}"></label>
+        <label class="field grow"><span>Giờ đóng bài</span><input id="sc" type="time" value="${esc(val('gio_dong_bai'))}"></label></div>
+        <p class="small muted">Giờ mở/đóng bài áp dụng chung cho cả hai con. Ngoài khung giờ này con không làm bài được.</p></div>` : ''}
+      <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
+      const sd = el.querySelector('#sd');
+      const same = () => !sd || !sd.value || (isUp && sd.value === dot.batDau);
+      const note = () => {
+        if (!sd) return;
+        const n = el.querySelector('#sdn');
+        if (same()) { n.textContent = 'Giữ nguyên ngày bắt đầu.'; return; }
+        n.textContent = isUp ? 'Dời ngày bắt đầu của đợt sắp tới sang ' + fmtDate(sd.value) + '.'
+          : 'Con sẽ làm lại từ ngày 1 của bộ này kể từ ' + fmtDate(sd.value) + '. Đợt hiện tại kết thúc hôm trước đó, kết quả cũ vẫn xem được; con ký lại cam kết.';
+      };
+      if (sd) { sd.onchange = note; note(); }
+      let dateTouched = isUp;
+      if (sd) sd.addEventListener('change', () => { dateTouched = true; });
+      el.querySelector('#fsch').onsubmit = async ev => {
+        ev.preventDefault();
+        const b = ev.target.querySelector('.primary'); b.disabled = true; b.textContent = 'Đang lưu…';
+        const done = [];
+        try {
+          if (sd && dateTouched && !same()) {
+            if (!isUp && !(await confirmSheet('Bắt đầu lại từ ' + fmtDate(sd.value) + '?', 'Con sẽ làm lại từ ngày 1 của “' + dot.tenBo + '”.', 'Đồng ý'))) { b.disabled = false; b.textContent = 'Lưu'; return; }
+            await api('parent_assign', { con, boId: dot.boId, bangId: dot.bangId, batDau: sd.value });
+            done.push('ngày bắt đầu ' + fmtDate(sd.value));
+          }
+          if (canTime) {
+            const values = {}, o = el.querySelector('#so').value, c = el.querySelector('#sc').value;
+            if (o && o !== val('gio_mo_bai')) values.gio_mo_bai = o;
+            if (c && c !== val('gio_dong_bai')) values.gio_dong_bai = c;
+            if (Object.keys(values).length) { await api('parent_configSave', { values }); done.push('giờ làm bài ' + (o || val('gio_mo_bai')) + '–' + (c || val('gio_dong_bai'))); }
+          }
+          close();
+          toast(done.length ? 'Đã lưu ' + done.join(', ') + '.' : 'Không có thay đổi.', 'ok');
+          if (done.length) reload();
+        } catch (e) { b.disabled = false; b.textContent = 'Lưu'; if (!(await guard(e))) toast(e.message, 'err'); }
+      };
+    });
+  }
 
   async function assignSheet(d, con) {
     const x = d.kids[con], cur = x.hienTai;
@@ -1149,6 +1206,10 @@
   }
 
   /* ---------- khởi động ---------- */
+  // Lưu sẵn giao diện trong máy (service worker) – lần mở sau hiện màn đăng nhập ngay, không chờ tải từ GitHub
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('service-worker.js').catch(() => { }); });
+  }
   setTheme(localStorage.getItem('nm30_theme') || 'mac-dinh');
   home();
   // Tải trước dữ liệu các màn hay mở khi máy rảnh để bấm vào là hiện ngay

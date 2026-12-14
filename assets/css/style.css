@@ -198,3 +198,9 @@ details summary { cursor: pointer; color: var(--primary); margin-top: 8px; }
 /* v2.2 – Hình thức kỷ luật */
 .lvcard { border-left: 4px solid var(--lv1); }
 .lvcard.lv2 { border-left-color: var(--lv2); } .lvcard.lv3 { border-left-color: var(--lv3); }
+
+/* v2.3 – Nút Ngày & giờ */
+.row.gap0 { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.card.flat { box-shadow: none; background: var(--bg); padding: 12px; }
+.kidset .dotline { display: block; overflow: hidden; }
+.kidset .dotline .btn { float: right; margin: 0 0 4px 10px; }

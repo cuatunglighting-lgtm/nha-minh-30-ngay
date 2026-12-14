@@ -1,6 +1,6 @@
 # Nhà mình 30 ngày – Kiểm tra & cam kết hằng ngày cho con
 
-Phiên bản **2.2.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
+Phiên bản **2.3.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
 
 ---
 
@@ -73,6 +73,7 @@ Vào **Quản lý → Bộ câu hỏi**.
 | **Tạo bộ mới** | **＋ Tạo bộ mới từ Excel** → đặt tên (ví dụ “Bộ 3 – Toán lớp 11”) → **Chọn file**. App báo trước số câu, số ngày và lỗi kèm số dòng. Bấm xác nhận thì bộ mới được tạo. |
 | **File mẫu** | **⬇️ File mẫu**: file Excel có sẵn cột, ví dụ và sheet hướng dẫn. Có thể soạn trên máy tính bằng Excel hoặc Google Sheets. |
 | **Chọn bộ cho con** | Ở thẻ **Con trai** hoặc **Con gái** → **Đổi bộ** → chọn bộ, **bảng cam kết** và **ngày bắt đầu**. Mỗi con có bộ và lịch riêng, hai con có thể dùng chung một bộ. Bộ đang chạy tự kết thúc vào ngày trước ngày bắt đầu mới. |
+| **📅 Ngày & giờ** | Nút riêng trên thẻ mỗi con (màn **Hôm nay** và màn **Bộ câu hỏi**). Đổi **ngày bắt đầu** của con đó: đợt chưa bắt đầu thì dời ngày; đợt đang chạy thì con làm lại từ ngày 1, kết quả cũ vẫn giữ. Đổi **giờ mở / giờ đóng bài** (áp dụng chung cho cả hai con). |
 | **Dừng / Huỷ** | **Dừng** bộ đang dùng. Nếu hôm nay con chưa nộp thì hôm nay không bị tính là bỏ lỡ. **Huỷ** bộ sắp tới. |
 | **Xem / sửa từng ngày** | **Xem / sửa** → chọn ngày → sửa câu hỏi, lựa chọn, đáp án (bấm chữ A/B/C/D). |
 | **Cập nhật cả bộ bằng Excel** | **⬇️ Excel** để tải bộ về → sửa → **Xem / sửa → Cập nhật bộ này từ Excel**. Dòng trùng `ngay` + `stt` sẽ được sửa, dòng mới được thêm (thêm được cả ngày mới). |
@@ -184,7 +185,7 @@ Một số quy tắc:
 - Các màn trong mục Quản lý được tải trước khi máy rảnh.
 
 **Ghi chú kỹ thuật**
-- App không dùng service worker, để tránh chạy nhầm bản cũ.
+- Có **service worker** (`service-worker.js`). Nó lưu sẵn giao diện trong máy, nên bấm biểu tượng là màn đăng nhập hiện ngay, kể cả khi mạng yếu. Dữ liệu và Apps Script **không bao giờ** được lưu. Mỗi bản mới đổi `VERSION` trong file này cùng số `?v=` trong `index.html`, bản cũ tự bị thay.
 - Thư viện đọc/ghi Excel (SheetJS) chỉ được tải khi bấm nhập/xuất.
 - Bài con đang làm được tự lưu trong máy. Khi mất mạng, bài nộp nằm trong hàng đợi và tự gửi lại; nhờ `requestId` nên không bị trùng.
 - Repo GitHub công khai không chứa mật khẩu hay Spreadsheet ID. Spreadsheet ID lưu trong Script Properties.
