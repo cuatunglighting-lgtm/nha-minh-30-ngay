@@ -668,33 +668,35 @@
     const val = k => ((cfg && cfg.items.find(i => i.khoa === k)) || {}).giaTri || '';
     const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     const isUp = !!dot && dot.trangThai === 'sap_toi';
-    const defDate = isUp ? dot.batDau : tomorrow();
+    // Đợt sắp tới: hiện sẵn ngày đang đặt. Đợt đang chạy/đã xong: để trống – chọn ngày nào thì bắt đầu lại từ ngày đó.
+    const defDate = isUp ? dot.batDau : '';
     sheet(`<h3>📅 Ngày & giờ – ${esc(KID[con])}</h3><form id="fsch">
       ${canDate ? `<div class="card flat"><p class="small muted">Bộ: <b>${esc(dot.tenBo)}</b>${dot.tenBang ? ' · Cam kết: ' + esc(dot.tenBang) : ''}<br>Hiện tại: ${isUp ? 'bắt đầu ' + fmtDate(dot.batDau) : fmtDate(dot.batDau) + ' → ' + fmtDate(dot.ketThuc)}</p>
-        <label class="field"><span>Ngày bắt đầu (ngày 1)</span><input id="sd" type="date" min="${today}" value="${defDate}"></label>
+        <label class="field"><span>Ngày bắt đầu (ngày 1)</span><input id="sd" type="date" min="${today}" value="${defDate}" placeholder="Chọn ngày"></label>
         <p class="small muted" id="sdn"></p></div>` : dot ? '' : `<p class="small muted">${esc(KID[con])} chưa có bộ câu hỏi – hãy dùng nút “Chọn bộ” ở Quản lý → Bộ câu hỏi.</p>`}
       ${canTime ? `<div class="card flat"><div class="row gap"><label class="field grow"><span>Giờ mở bài</span><input id="so" type="time" value="${esc(val('gio_mo_bai'))}"></label>
         <label class="field grow"><span>Giờ đóng bài</span><input id="sc" type="time" value="${esc(val('gio_dong_bai'))}"></label></div>
         <p class="small muted">Giờ mở/đóng bài áp dụng chung cho cả hai con. Ngoài khung giờ này con không làm bài được.</p></div>` : ''}
       <div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary">Lưu</button></div></form>`, (el, close) => {
       const sd = el.querySelector('#sd');
+      // So trực tiếp giá trị trong ô (iPhone không luôn báo sự kiện "change" cho ô ngày)
       const same = () => !sd || !sd.value || (isUp && sd.value === dot.batDau);
       const note = () => {
         if (!sd) return;
         const n = el.querySelector('#sdn');
-        if (same()) { n.textContent = 'Giữ nguyên ngày bắt đầu.'; return; }
+        if (same()) { n.textContent = isUp ? 'Giữ nguyên ngày bắt đầu.' : 'Để trống nếu không đổi ngày. Chọn ngày để con bắt đầu lại từ ngày 1.'; return; }
+        if (sd.value < today) { n.textContent = '⚠️ Ngày bắt đầu không được trước hôm nay.'; return; }
         n.textContent = isUp ? 'Dời ngày bắt đầu của đợt sắp tới sang ' + fmtDate(sd.value) + '.'
           : 'Con sẽ làm lại từ ngày 1 của bộ này kể từ ' + fmtDate(sd.value) + '. Đợt hiện tại kết thúc hôm trước đó, kết quả cũ vẫn xem được; con ký lại cam kết.';
       };
-      if (sd) { sd.onchange = note; note(); }
-      let dateTouched = isUp;
-      if (sd) sd.addEventListener('change', () => { dateTouched = true; });
+      if (sd) { ['input', 'change', 'blur'].forEach(ev => sd.addEventListener(ev, note)); note(); }
       el.querySelector('#fsch').onsubmit = async ev => {
         ev.preventDefault();
         const b = ev.target.querySelector('.primary'); b.disabled = true; b.textContent = 'Đang lưu…';
         const done = [];
         try {
-          if (sd && dateTouched && !same()) {
+          if (sd && !same()) {
+            if (sd.value < today) throw new Error('Ngày bắt đầu không được trước hôm nay (' + fmtDate(today) + ').');
             if (!isUp && !(await confirmSheet('Bắt đầu lại từ ' + fmtDate(sd.value) + '?', 'Con sẽ làm lại từ ngày 1 của “' + dot.tenBo + '”.', 'Đồng ý'))) { b.disabled = false; b.textContent = 'Lưu'; return; }
             await api('parent_assign', { con, boId: dot.boId, bangId: dot.bangId, batDau: sd.value });
             done.push('ngày bắt đầu ' + fmtDate(sd.value));
