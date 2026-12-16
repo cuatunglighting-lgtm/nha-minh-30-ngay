@@ -1,6 +1,6 @@
 # Nhà mình 30 ngày – Kiểm tra & cam kết hằng ngày cho con
 
-Phiên bản **2.3.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
+Phiên bản **2.4.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
 
 ---
 
@@ -182,7 +182,8 @@ Một số quy tắc:
 - Máy chủ giữ bản sao các bảng trong bộ nhớ đệm 10 phút. Hầu hết thao tác không phải đọc lại Google Sheet, nên mỗi màn hình mở nhanh hơn rõ rệt. Ghi dữ liệu qua app thì bộ nhớ đệm tự cập nhật ngay.
 - **Sửa tay trong Google Sheet:** app tự nhận thay đổi ngay (hàm `onEdit`). Nếu chưa thấy, chạy hàm **`lamMoiDuLieu`** trong Apps Script, hoặc chờ tối đa 10 phút.
 - Điện thoại nhớ dữ liệu màn hình đã xem. Mở lại app hay chuyển tab là hiện ngay, số liệu mới được tải ở nền rồi tự cập nhật. Đăng xuất thì dữ liệu nhớ trên máy được xoá.
-- Các màn trong mục Quản lý được tải trước khi máy rảnh.
+- Đăng nhập hoặc mở lại app chỉ cần **1 lần gọi máy chủ** (lệnh `boot`): dữ liệu mọi màn được nạp sẵn, nên chuyển màn hiện ngay. Mỗi màn chỉ tự làm mới sau 30 giây; lưu dữ liệu thì làm mới ngay.
+- Khi con đang làm bài, màn bài không bị vẽ lại, nên không nhảy trang và không mất đáp án đang chọn.
 
 **Ghi chú kỹ thuật**
 - Có **service worker** (`service-worker.js`). Nó lưu sẵn giao diện trong máy, nên bấm biểu tượng là màn đăng nhập hiện ngay, kể cả khi mạng yếu. Dữ liệu và Apps Script **không bao giờ** được lưu. Mỗi bản mới đổi `VERSION` trong file này cùng số `?v=` trong `index.html`, bản cũ tự bị thay.

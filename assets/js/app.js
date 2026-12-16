@@ -32,17 +32,35 @@
     let c = getCache(k); const scr = stack[stack.length - 1];
     const localToday = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     if (c && c.d && c.d.today && c.d.today !== localToday) c = null; // dữ liệu của ngày hôm trước: không hiện
-    if (c && Date.now() - c.t < 4000) return c.d; // vừa tải xong, không tải lại
+    if (c && Date.now() - c.t < FRESH) return c.d; // vừa tải trong 30 giây: dùng luôn, không gọi máy chủ
     const pr = apiRaw(action, params).then(d => { const js = JSON.stringify(d); const changed = !c || js !== c.js; setCache(k, d, js); return { d, changed }; });
     if (c) {
-      pr.then(r => { if (r.changed && stack[stack.length - 1] === scr && scr) SCREENS[scr.name](scr.args || {}); }).catch(e => { guard(e); });
+      pr.then(r => { if (r.changed && stack[stack.length - 1] === scr && scr) refreshKeep(); }).catch(e => { guard(e); });
       return c.d;
     }
     loading(t);
     try { const r = await pr; return stack[stack.length - 1] === scr ? r.d : null; }
     catch (e) { if (!(await guard(e))) errorView(t, e, retry); return null; }
   }
-  function prefetch(k, action) { if (!getCache(k)) apiRaw(action, {}).then(d => setCache(k, d)).catch(() => { }); }
+  const FRESH = 30000;
+  // Màn hình → khoá dữ liệu đệm (để biết màn đang mở có dữ liệu mới không)
+  const SCREEN_KEY = { c_today: 'c_today', c_history: 'c_history', p_today: 'ov', p_all: 'ov', sets: 'sets', set_detail: 'sets', commit_tables: 'ct', commit_table: 'ct', levels: 'ct', p_commit: 'commit', chores: 'chores', config: 'cfg', accounts: 'acc' };
+  /** Lưu dữ liệu "nạp một lần" (boot) vào bộ đệm; trả về các khoá có thay đổi. */
+  function fillBoot(b) {
+    const changed = [];
+    Object.keys((b && b.data) || {}).forEach(k => {
+      const js = JSON.stringify(b.data[k]), old = getCache(k);
+      setCache(k, b.data[k], js);
+      if (!old || old.js !== js) changed.push(k);
+    });
+    return changed;
+  }
+  /** Vẽ lại màn đang mở mà giữ nguyên vị trí cuộn (không nhảy lên đầu trang). */
+  function refreshKeep() {
+    const y = window.scrollY;
+    reload();
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }
   let stack = [];
   let retryTimer = null;
 
@@ -133,17 +151,21 @@
   }
   function back() { if (stack.length > 1) { stack.pop(); const s = stack[stack.length - 1]; SCREENS[s.name](s.args || {}); } }
   function reload() { const s = stack[stack.length - 1]; if (s) SCREENS[s.name](s.args || {}); }
-  function home() {
+  function home(boot) {
     const u = me();
     if (!u) return SCREENS.login();
+    if (boot) fillBoot(boot); // vừa đăng nhập: dữ liệu mọi màn đã có sẵn
     go(tabsFor(u)[0][0], {}, { tab: true });
     flushOutbox();
-    // làm mới quyền (admin có thể vừa đổi quyền)
-    apiRaw('me').then(r => {
+    if (boot) return;
+    // Mở lại app: 1 lần gọi lấy dữ liệu mọi màn + làm mới quyền (admin có thể vừa đổi quyền)
+    apiRaw('boot').then(r => {
       if (r.apiMajor && r.apiMajor !== C.EXPECTED_API_MAJOR) toast('Apps Script và giao diện khác phiên bản – hãy cập nhật cả hai.', 'err');
       const old = JSON.stringify(me()); Session.setUser(r.user);
-      if (old !== JSON.stringify(me())) { Object.keys(mem).forEach(k => delete mem[k]); go(tabsFor(me())[0][0], {}, { tab: true }); }
-    }).catch(() => { });
+      if (old !== JSON.stringify(me())) { dropAll(); fillBoot(r); Object.keys(mem).forEach(k => delete mem[k]); go(tabsFor(me())[0][0], {}, { tab: true }); return; }
+      const changed = fillBoot(r), s = stack[stack.length - 1];
+      if (s && changed.indexOf(SCREEN_KEY[s.name]) >= 0) refreshKeep();
+    }).catch(e => { guard(e); });
   }
   async function guard(e) {
     if (e.code === 'AUTH') { toast('Phiên đăng nhập đã hết, vui lòng đăng nhập lại.'); stack = []; SCREENS.login(); return true; }
@@ -214,7 +236,7 @@
       try {
         const r = await api('login', { username: document.getElementById('u').value.trim(), password: document.getElementById('p').value });
         Session.set(r.token, r.user, r.minutes);
-        home();
+        home(r.boot);
       } catch (e) {
         document.getElementById('msg').textContent = e.message;
         b.disabled = false; b.textContent = 'Đăng nhập';
@@ -226,7 +248,10 @@
   SCREENS.c_today = async function () {
     const t = 'Bài hôm nay';
     const d = await load('c_today', 'child_today', {}, t, () => SCREENS.c_today());
-    if (d) drawChildToday(d);
+    if (!d) return;
+    // Con đang làm bài: không vẽ lại (tránh mất lần chạm và nhảy lên đầu trang). Đáp án đã lưu trong bản nháp.
+    if (d.status === 'lam_bai' && document.getElementById('submit') && root.dataset.quiz === d.today + '|' + d.ngay) return;
+    drawChildToday(d);
   };
 
   function drawChildToday(d) {
@@ -310,6 +335,7 @@
   function drawQuiz(d) {
     const u = me();
     const dk = 'nm30_draft_' + u.username + '_' + d.today;
+    root.dataset.quiz = d.today + '|' + d.ngay;
     let dr; try { dr = JSON.parse(localStorage.getItem(dk) || 'null'); } catch (e) { dr = null; }
     dr = dr || { answers: {}, essay: '', camKet: {}, requestId: uuid() };
     dr.viecNha = dr.viecNha || { ids: [], khac: '' };
@@ -1214,10 +1240,5 @@
   }
   setTheme(localStorage.getItem('nm30_theme') || 'mac-dinh');
   home();
-  // Tải trước dữ liệu các màn hay mở khi máy rảnh để bấm vào là hiện ngay
-  setTimeout(() => {
-    const u = me(); if (!u || u.vaiTro !== 'parent') return;
-    if (has('xem') || has('sua_cau_hoi')) prefetch('sets', 'parent_sets');
-    if (has('xem') || has('sua_cau_hinh')) prefetch('ct', 'parent_commitTables');
-  }, 2500);
+
 })();

@@ -204,3 +204,8 @@ details summary { cursor: pointer; color: var(--primary); margin-top: 8px; }
 .card.flat { box-shadow: none; background: var(--bg); padding: 12px; }
 .kidset .dotline { display: block; overflow: hidden; }
 .kidset .dotline .btn { float: right; margin: 0 0 4px 10px; }
+
+/* v2.4 – Chạm nhanh trên iPhone (bỏ độ trễ chờ chạm đúp) */
+button, a, input, select, textarea, label { touch-action: manipulation; }
+.opt.sel { background: #eef2fa; }
+.opt.sel { background: color-mix(in srgb, var(--primary) 9%, var(--card)); }

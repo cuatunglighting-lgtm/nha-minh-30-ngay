@@ -1,7 +1,7 @@
 /* Nhà mình 30 ngày – lưu sẵn giao diện để mở app tức thì.
  * Chỉ lưu file tĩnh cùng nguồn (HTML/CSS/JS/ảnh). KHÔNG BAO GIỜ lưu Apps Script hay dữ liệu.
  * Đổi phiên bản: sửa VERSION (trùng ?v= trong index.html) – cache cũ tự bị xoá. */
-const VERSION = '2.3.1';
+const VERSION = '2.4.0';
 const CACHE = 'nha-minh-30-ngay-v' + VERSION;
 const CORE = [
   './', 'index.html', 'manifest.webmanifest',
