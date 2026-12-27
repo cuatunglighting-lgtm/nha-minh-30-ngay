@@ -209,3 +209,10 @@ details summary { cursor: pointer; color: var(--primary); margin-top: 8px; }
 button, a, input, select, textarea, label { touch-action: manipulation; }
 .opt.sel { background: #eef2fa; }
 .opt.sel { background: color-mix(in srgb, var(--primary) 9%, var(--card)); }
+
+/* v2.5 – làm bù */
+.g-bu { background: #f3e8ff; color: #7c3aed; }
+.card.hero.hero-bu { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+.chip.bubg { background: #f3e8ff; color: #7c3aed; }
+.card.makeup { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; width: 100%; text-align: left; border: 1.5px dashed #a855f7; background: #faf5ff; color: inherit; font: inherit; }
+.card.makeup small { color: #6b21a8; }

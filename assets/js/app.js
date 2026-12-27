@@ -7,7 +7,7 @@
   const mem = {};   // trạng thái giao diện (con đang chọn, đợt đang xem…)
 
   /* ---------- Bộ nhớ đệm dữ liệu (hiện ngay dữ liệu cũ, tải mới ở nền) ---------- */
-  const READ = /^(me|ping|child_today|child_history|child_day|parent_overview|parent_summary|parent_day|parent_commitments|parent_commitTables|parent_sets|parent_setDay|parent_setExport|parent_chores|parent_configGet|admin_users)$/;
+  const READ = /^(me|ping|child_today|child_history|child_day|child_makeup|parent_overview|parent_summary|parent_day|parent_commitments|parent_commitTables|parent_sets|parent_setDay|parent_setExport|parent_chores|parent_configGet|admin_users)$/;
   const apiRaw = window.api;
   const cacheMem = {};
   const ckey = k => 'nm30_c_' + ((me() || {}).username || '_') + '_' + k;
@@ -204,7 +204,7 @@
       dropAll();
       try { localStorage.removeItem(it.draftKey); } catch (e) { }
       toast('Đã nộp bài thành công!', 'ok');
-      if (stack[0] && stack[0].name === 'c_today') go('c_today', {}, { tab: true });
+      if (stack[0] && (stack[0].name === 'c_today' || stack[0].name === 'c_makeup')) go('c_today', {}, { tab: true });
     } else if (r.retry && !r.auth) {
       retryTimer = setTimeout(flushOutbox, 6000);
       if (stack[0] && stack[0].name === 'c_today') reload();
@@ -262,6 +262,8 @@
         root.querySelector('[data-act=flush]').onclick = flushOutbox;
     }
     if (d.status === 'can_ky') return drawSign(d);
+    const mk = (d.lamBu || []).map(x => `<button class="card makeup" data-mk="${esc(x.id)}"><b>🔁 Bài làm bù ngày ${esc(x.ngay)} (${fmtDate(x.ngayDuong)})</b><small>Bố mẹ cho con làm lại · hạn hết hôm nay · chỉ trắc nghiệm + tự luận</small><span class="btn sm primary">Làm bù</span></button>`).join('');
+    const bindMk = () => root.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => go('c_makeup', { id: b.dataset.mk }));
     const msg = {
       chua_bat_dau: ['🌱', '“' + (d.tenBo || '') + '” bắt đầu ngày ' + fmtDate(d.start) + '. Hẹn gặp con nhé!'],
       chua_co_bo: ['📚', 'Bố mẹ chưa chọn bộ câu hỏi cho con.'],
@@ -270,11 +272,12 @@
       chua_mo: ['⏰', 'Bài hôm nay mở lúc ' + d.open + '.'],
       da_dong: ['🔒', 'Đã quá giờ nộp bài hôm nay (' + d.close + ').']
     }[d.status];
-    if (msg) return render('Bài hôm nay', `<div class="empty"><div class="big">${msg[0]}</div><p>${esc(msg[1])}</p></div>`, tab);
+    if (msg) return render('Bài hôm nay', `${mk}<div class="empty"><div class="big">${msg[0]}</div><p>${esc(msg[1])}</p></div>`, tab), bindMk();
     if (d.status === 'da_nop') {
       const tm = (d.thuongMoi || []).map(x => `<div class="card reward big-reward">🎉 <b>Chúc mừng con đạt mốc “${esc(x.moTaMoc)}”!</b><p>Phần thưởng: ${esc(x.phanThuong)}</p></div>`).join('');
-      render('Ngày ' + d.ngay + '/' + d.soNgay + ' – đã nộp', `<p class="done-banner">✅ Con đã hoàn thành bài hôm nay. Hẹn con ngày mai!</p>${tm}
+      render('Ngày ' + d.ngay + '/' + d.soNgay + ' – đã nộp', `${mk}<p class="done-banner">✅ Con đã hoàn thành bài hôm nay. Hẹn con ngày mai!</p>${tm}
         <div class="card"><div class="row between"><div class="qn">🧹 Việc nhà hôm nay</div><button class="btn sm" id="editvn">Bổ sung</button></div><div id="vnshow">${choresDayHtml(d.detail.viecNha)}</div></div>` + detailHtml(d.detail, false, true), tab);
+      bindMk();
       document.getElementById('editvn').onclick = () => {
         const cur = { ids: ((d.detail.viecNha || {}).viec || []).map(v => v.id), khac: (d.detail.viecNha || {}).khac || '' };
         sheet(`<h3>Việc nhà hôm nay</h3><div id="vnedit">${choresPicker(d.viecNhaDanhMuc || [], cur)}</div><div class="row gap"><button type="button" class="btn ghost" data-close>Huỷ</button><button class="btn primary" id="savevn">Lưu</button></div>`, (el, close) => {
@@ -287,8 +290,18 @@
       };
       return;
     }
-    drawQuiz(d);
+    drawQuiz(d, mk);
+    bindMk();
   }
+
+  /* Bài làm bù: chỉ trắc nghiệm + tự luận, nộp vào đúng ngày đã bỏ lỡ */
+  SCREENS.c_makeup = async function (a) {
+    const t = 'Bài làm bù';
+    const d = await load('mk_' + a.id, 'child_makeup', { id: a.id }, t, () => SCREENS.c_makeup(a));
+    if (!d) return;
+    if (document.getElementById('submit') && root.dataset.quiz === 'bu|' + d.lamBuId) return;
+    drawQuiz(d);
+  };
 
   function drawSign(d) {
     const ck = d.camKet.map(c => `<li>${esc(c.noiDung)}${c.kieu !== 'giu' ? ' – ' + ckTarget(c) : ''} ${levelChip(c.muc)}</li>`).join('');
@@ -332,10 +345,10 @@
     return items || vn.khac ? `${items}${vn.khac ? `<p class="small">📝 ${esc(vn.khac)}</p>` : ''}` : '<p class="muted small">Chưa ghi việc nhà.</p>';
   }
 
-  function drawQuiz(d) {
-    const u = me();
-    const dk = 'nm30_draft_' + u.username + '_' + d.today;
-    root.dataset.quiz = d.today + '|' + d.ngay;
+  function drawQuiz(d, top) {
+    const u = me(), bu = !!d.lamBuId;
+    const dk = 'nm30_draft_' + u.username + '_' + (bu ? 'bu_' + d.ngayDuong : d.today);
+    root.dataset.quiz = bu ? 'bu|' + d.lamBuId : d.today + '|' + d.ngay;
     let dr; try { dr = JSON.parse(localStorage.getItem(dk) || 'null'); } catch (e) { dr = null; }
     dr = dr || { answers: {}, essay: '', camKet: {}, requestId: uuid() };
     dr.viecNha = dr.viecNha || { ids: [], khac: '' };
@@ -354,13 +367,13 @@
         : `<div class="num"><input type="number" inputmode="numeric" min="0" max="1440" data-ckn="${esc(c.id)}" value="${v === undefined ? '' : esc(v)}" placeholder="0"><span>${esc(c.donVi)} (${c.kieu === 'toi_da' ? 'tối đa' : 'tối thiểu'} ${esc(c.mucTieu)})</span></div>`;
       return `<div class="ckrow"><p>${esc(c.noiDung)} ${levelChip(c.muc)}</p>${ctl}</div>`;
     }).join('');
-    render('Ngày ' + d.ngay + '/' + d.soNgay, `
-      <div class="card hero"><small>${esc(d.tenBo)} · Chủ đề hôm nay</small><h2>${esc(d.chuDe)}</h2><p class="muted small">Bắt buộc hoàn thành trước ${esc(d.close)}. Bài đang làm được tự lưu trong máy.</p></div>
+    render(bu ? 'Làm bù ngày ' + d.ngay + '/' + d.soNgay : 'Ngày ' + d.ngay + '/' + d.soNgay, `${top || ''}
+      <div class="card hero ${bu ? 'hero-bu' : ''}"><small>${esc(d.tenBo)} · ${bu ? 'Làm bù ngày ' + fmtDate(d.ngayDuong) : 'Chủ đề hôm nay'}</small><h2>${esc(d.chuDe)}</h2><p class="muted small">${bu ? 'Hạn làm bù: hết ngày hôm nay. Lỗi bỏ lỡ của ngày này vẫn được tính. Bài đang làm được tự lưu trong máy.' : 'Bắt buộc hoàn thành trước ' + esc(d.close) + '. Bài đang làm được tự lưu trong máy.'}</p></div>
       ${mc}${essay}
-      <div class="card"><div class="qn">Tự đánh giá cam kết hôm nay</div><p class="muted small">Trung thực là cam kết quan trọng nhất. Bố mẹ sẽ đối chiếu.</p>${ck}</div>
-      <div class="card" id="vncard"><div class="qn">🧹 Việc nhà hôm nay con đã làm</div><p class="muted small">Chọn các việc đã làm. Tối nay làm thêm thì sau khi nộp bài con vẫn bổ sung được.</p>${choresPicker(d.viecNhaDanhMuc || [], dr.viecNha)}</div>
-      <button class="btn primary block big" id="submit">Nộp bài</button>`, { tab: 'c_today' });
-    bindChores(document.getElementById('vncard'), dr.viecNha, save);
+      ${bu ? '' : `<div class="card"><div class="qn">Tự đánh giá cam kết hôm nay</div><p class="muted small">Trung thực là cam kết quan trọng nhất. Bố mẹ sẽ đối chiếu.</p>${ck}</div>
+      <div class="card" id="vncard"><div class="qn">🧹 Việc nhà hôm nay con đã làm</div><p class="muted small">Chọn các việc đã làm. Tối nay làm thêm thì sau khi nộp bài con vẫn bổ sung được.</p>${choresPicker(d.viecNhaDanhMuc || [], dr.viecNha)}</div>`}
+      <button class="btn primary block big" id="submit">${bu ? 'Nộp bài làm bù' : 'Nộp bài'}</button>`, { tab: 'c_today' });
+    if (!bu) bindChores(document.getElementById('vncard'), dr.viecNha, save);
 
     const cnt = () => { const e = document.getElementById('essay'); if (!e) return; const n = e.value.trim().length; document.getElementById('cnt').textContent = n + ' / tối thiểu ' + d.essayMin + ' ký tự'; document.getElementById('cnt').className = 'small ' + (n >= d.essayMin ? 'okc' : 'muted'); };
     cnt();
@@ -384,8 +397,8 @@
       if (d.tuLuan && (dr.essay || '').trim().length < d.essayMin) { toast('Câu tự luận cần ít nhất ' + d.essayMin + ' ký tự.', 'err'); es.focus(); return; }
       const ckMiss = d.camKet.find(c => dr.camKet[c.id] === undefined || dr.camKet[c.id] === null);
       if (ckMiss) { toast('Con chưa tự đánh giá: ' + ckMiss.noiDung, 'err'); return; }
-      if (!(await confirmSheet('Nộp bài hôm nay?', 'Sau khi nộp con không sửa được nữa.', 'Nộp bài'))) return;
-      Outbox.put({ user: u.username, draftKey: dk, action: 'child_submit', params: { requestId: dr.requestId, answers: dr.answers, essay: dr.essay, camKet: dr.camKet, viecNha: dr.viecNha } });
+      if (!(await confirmSheet(bu ? 'Nộp bài làm bù?' : 'Nộp bài hôm nay?', 'Sau khi nộp con không sửa được nữa.', 'Nộp bài'))) return;
+      Outbox.put({ user: u.username, draftKey: dk, action: 'child_submit', params: bu ? { requestId: dr.requestId, answers: dr.answers, essay: dr.essay, lamBuId: d.lamBuId } : { requestId: dr.requestId, answers: dr.answers, essay: dr.essay, camKet: dr.camKet, viecNha: dr.viecNha } });
       mem.c_today = null;
       const b = document.getElementById('submit'); b.disabled = true; b.textContent = 'Đang nộp…';
       await flushOutbox();
@@ -410,11 +423,11 @@
   /* ===== DÙNG CHUNG ===== */
   function gridHtml(s, parent) {
     return `<div class="grid30">${s.days.map(d => {
-      const cls = d.status === 'da_nop' ? (d.dat && !d.soViPham ? 'g-ok' : 'g-warn') : d.status === 'bo_lo' ? 'g-miss' : d.status === 'hom_nay' ? 'g-today' : 'g-none';
-      const clickable = parent || (d.status !== 'chua_toi' && (d.status === 'da_nop' || d.soViPham));
+      const cls = d.status === 'da_nop' ? (d.dat && !d.soViPham ? 'g-ok' : 'g-warn') : d.status === 'lam_bu' ? 'g-bu' : d.status === 'bo_lo' ? 'g-miss' : d.status === 'hom_nay' ? 'g-today' : 'g-none';
+      const clickable = parent || (d.status !== 'chua_toi' && (d.status === 'da_nop' || d.status === 'lam_bu' || d.soViPham));
       return `<button class="cell ${cls}" ${clickable ? `data-day="${d.ngay}" data-date="${d.ngayDuong}"` : 'disabled'}><b>${d.ngay}</b><small>${d.diem != null ? d.diem + '/' + d.tongCau : d.status === 'bo_lo' ? 'Bỏ lỡ' : ''}</small>${d.soViPham ? `<i class="dot lv${d.mucCao}"></i>` : ''}</button>`;
     }).join('')}</div>
-    <div class="legend"><span class="g-ok">Đạt</span><span class="g-warn">Chưa đạt / có vi phạm</span><span class="g-miss">Bỏ lỡ</span><span class="g-today">Hôm nay</span></div>`;
+    <div class="legend"><span class="g-ok">Đạt</span><span class="g-warn">Chưa đạt / có vi phạm</span><span class="g-miss">Bỏ lỡ</span><span class="g-bu">Làm bù</span><span class="g-today">Hôm nay</span></div>`;
   }
 
   function vpListHtml(list, parent) {
@@ -441,7 +454,7 @@
     render(t, `${extraTop || ''}${dotSel}
       <div class="card dotcard"><small class="muted">Bộ câu hỏi</small><b>${esc(s.dot.tenBo)}</b><small class="muted">${fmtDate(s.dot.batDau)} → ${fmtDate(s.dot.ketThuc)} · ${s.soNgay} ngày · Đạt khi đúng từ ${esc(s.passPct)}%</small>
         <small class="muted">Cam kết: <b>${esc(s.dot.tenBang || '—')}</b> · ${s.signed ? (s.kyBoi ? '✍️ đã ký: ' + esc(s.kyBoi) : 'đã ký') : '<span class="errc">chưa ký</span>'}</small></div>
-      <div class="tiles"><div class="tile"><b>${st.done}/${s.soNgay}</b><small>Đã làm</small></div><div class="tile"><b>${st.missed}</b><small>Bỏ lỡ</small></div><div class="tile"><b>${st.tiLe}%</b><small>Đúng trắc nghiệm</small></div><div class="tile"><b>${s.streak}</b><small>Chuỗi ngày tốt</small></div></div>
+      <div class="tiles"><div class="tile"><b>${st.done}/${s.soNgay}</b><small>Đã làm</small></div><div class="tile"><b>${st.missed}</b><small>Bỏ lỡ${st.lamBu ? ' (' + st.lamBu + ' làm bù)' : ''}</small></div><div class="tile"><b>${st.tiLe}%</b><small>Đúng trắc nghiệm</small></div><div class="tile"><b>${s.streak}</b><small>Chuỗi ngày tốt</small></div></div>
       ${rewardsHtml(s, parent)}
       <div class="card"><h3>${s.soNgay} ngày</h3>${gridHtml(s, parent)}</div>
       ${choresStatsHtml(s)}
@@ -487,11 +500,13 @@
       ${['A', 'B', 'C', 'D'].map(k => { const right = q.dapAn === k, chose = q.chon === k; return `<div class="opt ro ${right ? 'right' : ''} ${chose && !right ? 'wrong' : ''}"><b>${k}</b><span>${esc(q[k])}</span>${right ? '<em>✓</em>' : chose ? '<em>✗</em>' : ''}</div>`; }).join('')}
       ${d.submitted && !q.chon ? '<p class="small muted">Không trả lời</p>' : ''}</div>`).join('');
     const ck = (d.camKet || []).map(c => `<div class="ckrow"><p>${esc(c.noiDung)}</p><b class="${c.dat ? 'okc' : 'errc'}">${c.kieu === 'giu' ? (c.giaTri ? 'Đã giữ' : 'Chưa giữ') : esc(c.giaTri) + ' ' + esc(c.donVi)} ${c.dat ? '✓' : '✗'}</b></div>`).join('');
-    return `${d.submitted ? `<div class="card hero"><small>${esc(d.tenBo)} · ${esc(d.chuDe)}</small><h2>${esc(d.diem)}/${esc(d.tongCau)} câu đúng <span class="chip ${d.dat ? 'okbg' : 'errbg'}">${d.dat ? 'Đạt' : 'Chưa đạt'}</span></h2><p class="muted small">Nộp lúc ${esc(d.nopLuc)}</p></div>` : `<div class="card warn">Chưa nộp bài ngày này${d.chuDe ? ' · Chủ đề: ' + esc(d.chuDe) : ''}</div>`}
+    const mkBox = !d.submitted && parent && has('ky_luat') ? (d.lamBu ? `<div class="card makeup"><b>🔁 Đang cho làm bù</b><small>Con làm được đến hết ngày ${fmtDate(d.lamBu.hanCuoi)} · người cho: ${esc(d.lamBu.nguoiCho)}</small><button class="btn sm ghost" id="mkcancel">Huỷ làm bù</button></div>`
+      : d.choBu ? `<div class="card makeup"><b>🔁 Cho con làm bù ngày này?</b><small>Con làm lại trắc nghiệm + tự luận, hạn hết ngày hôm nay, ngoài bài hôm nay. Lỗi bỏ lỡ vẫn giữ và không tính ngày tốt.</small><button class="btn sm primary" id="mkallow">Cho làm bù</button></div>` : '') : '';
+    return `${d.submitted ? `<div class="card hero ${d.baiBu ? 'hero-bu' : ''}"><small>${esc(d.tenBo)} · ${esc(d.chuDe)}</small><h2>${esc(d.diem)}/${esc(d.tongCau)} câu đúng <span class="chip ${d.dat ? 'okbg' : 'errbg'}">${d.dat ? 'Đạt' : 'Chưa đạt'}</span>${d.baiBu ? ' <span class="chip bubg">Làm bù</span>' : ''}</h2><p class="muted small">${d.baiBu ? 'Nộp bù lúc ' : 'Nộp lúc '}${esc(d.nopLuc)}</p></div>` : `<div class="card warn">Chưa nộp bài ngày này${d.chuDe ? ' · Chủ đề: ' + esc(d.chuDe) : ''}</div>${mkBox}`}
       ${qs}
       ${d.tuLuanHoi ? `<div class="card"><div class="qn">Tự luận</div><p class="qt">${esc(d.tuLuanHoi)}</p>${d.submitted ? `<div class="essay">${esc(d.tuLuan)}</div>` : ''}</div>` : ''}
       ${ck ? `<div class="card"><div class="qn">Tự đánh giá cam kết</div>${ck}</div>` : ''}
-      ${d.submitted && !noChores ? `<div class="card"><div class="qn">🧹 Việc nhà con đã làm</div>${choresDayHtml(d.viecNha)}</div>` : ''}
+      ${d.submitted && !noChores && !d.baiBu ? `<div class="card"><div class="qn">🧹 Việc nhà con đã làm</div>${choresDayHtml(d.viecNha)}</div>` : ''}
       ${d.submitted && ((parent && has('ky_luat')) || d.nhanXet) ? `<div class="card"><div class="qn">Nhận xét của bố mẹ</div>${parent && has('ky_luat') ? `<textarea id="nx" rows="4" placeholder="Lời động viên hoặc góp ý cho con…">${esc(d.nhanXet)}</textarea><button class="btn primary" id="savenx">Lưu nhận xét</button>` : `<p>${esc(d.nhanXet)}</p><small class="muted">— ${esc(d.nguoiNhanXet)}</small>`}</div>` : ''}
       <div class="card"><h3>Vi phạm ngày này</h3>${vpListHtml(d.viPham || [], parent)}</div>`;
   }
@@ -581,6 +596,15 @@
   }
 
   function bindParentDetail(d) {
+    const mkAct = async (b, action, params, msg) => {
+      b.disabled = true;
+      try { await api(action, params); dropAll(); toast(msg, 'ok'); reload(); }
+      catch (e) { b.disabled = false; if (!(await guard(e))) toast(e.message, 'err'); }
+    };
+    const ma = document.getElementById('mkallow');
+    if (ma) ma.onclick = async () => { if (await confirmSheet('Cho con làm bù ngày ' + d.ngay + '?', 'Con làm được đến hết hôm nay, chỉ một lần. Lỗi bỏ lỡ vẫn giữ.', 'Cho làm bù')) mkAct(ma, 'parent_allowMakeup', { con: d.con, ngayDuong: d.ngayDuong }, 'Đã cho làm bù. Con sẽ thấy ở màn Bài hôm nay.'); };
+    const mc = document.getElementById('mkcancel');
+    if (mc) mc.onclick = () => mkAct(mc, 'parent_cancelMakeup', { id: d.lamBu.id }, 'Đã huỷ làm bù.');
     const btn = document.getElementById('savenx');
     if (btn) btn.onclick = async () => {
       btn.disabled = true;

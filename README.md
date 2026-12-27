@@ -1,6 +1,6 @@
 # Nhà mình 30 ngày – Kiểm tra & cam kết hằng ngày cho con
 
-Phiên bản **2.4.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
+Phiên bản **2.5.0** · Giao diện GitHub Pages + Google Apps Script + Google Sheets.
 
 ---
 
@@ -163,7 +163,8 @@ Một số quy tắc:
 
 ## PHẦN D – QUY TẮC TỰ ĐỘNG (đổi được trong Cấu hình chung)
 
-- Mỗi ngày chỉ hiện bài của đúng ngày đó, bắt buộc nộp trong khung **giờ mở – giờ đóng** (mặc định 00:00–23:59). Không xem trước, không làm bù, không nộp lại.
+- Mỗi ngày chỉ hiện bài của đúng ngày đó, bắt buộc nộp trong khung **giờ mở – giờ đóng** (mặc định 00:00–23:59). Không xem trước, không nộp lại.
+- **Làm bù (bản 2.5):** ngày con bỏ lỡ, bố mẹ (quyền *Kỷ luật*) mở chi tiết ngày đó → **Cho làm bù**. Con thấy thẻ “Bài làm bù” ở màn Bài hôm nay, làm **một lần**, **hạn hết ngày bố mẹ bấm**, chỉ trắc nghiệm + tự luận. Làm bù không giới hạn giờ mở – đóng. Lỗi bỏ lỡ **vẫn giữ**; điểm bù dưới mức Đạt vẫn ghi vi phạm Mức 1; ngày làm bù **không tính ngày tốt**. Lưới ngày hiện màu tím “Làm bù”.
 - Trắc nghiệm dưới tỉ lệ Đạt → **Mức 1**. Bỏ lỡ một ngày → **Mức 2**.
 - Không giữ một cam kết → bị mức kỷ luật đã gắn với cam kết đó. Vi phạm cùng một cam kết từ lần thứ 3 trong 7 ngày → tăng 1 mức.
 - Khen thưởng theo các mốc của bảng cam kết (xem phần B2).
@@ -173,7 +174,7 @@ Một số quy tắc:
 
 ## PHẦN E – CẬP NHẬT PHIÊN BẢN VỀ SAU
 
-1. Apps Script: dán `Code.gs` mới → **Lưu** → chạy **`setup`** (an toàn, chỉ thêm phần còn thiếu, không ghi đè dữ liệu).
+1. Apps Script: dán `Code.gs` mới → **Lưu** → chạy **`setup`** (an toàn, chỉ thêm phần còn thiếu, không ghi đè dữ liệu). Bản 2.5 cần chạy `setup` để tạo sheet `LAM_BU` và cột `lamBu`.
 2. **Triển khai → Quản lý triển khai → ✏️ Sửa → Phiên bản: Phiên bản mới → Triển khai**. Làm vậy thì **URL /exec giữ nguyên**, không phải sửa `config.js`.
 3. GitHub: tải lên các file mới. **Giữ nguyên `assets/js/config.js` của bạn**, vì file này có URL thật.
 4. Trên iPhone: **đóng hẳn app rồi mở lại**. Đổi icon thì phải xoá app khỏi Màn hình chính rồi thêm lại.
